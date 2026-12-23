@@ -16,11 +16,11 @@ router" below.
 
 ![The whole map: subnets as castles, devices as houses, roads through the router's square, carts for live connections, and the journal in the book beside it](docs/screenshots/map.png)
 
-Through a device's eyes — a guest's old iPad: fog over everything it may not reach, the NAS
-showing through on the two ports it may use, and in the book its access, network by network,
-where it goes right now and the doors that answered.
+Through a device's eyes — a guest's old iPad: clouds over everything it may not reach, the NAS
+in sight with the two ports it may use, and in the book its access, network by network, where it
+goes right now and the doors that answered.
 
-![Through a device's eyes: fog where it may not go, its access in the book](docs/screenshots/device.png)
+![Through a device's eyes: clouds in the castles where it may not go, its access in the book](docs/screenshots/device.png)
 
 Through a whole subnet's eyes — the guests: the sign by their gate names what the road to the
 NAS lets through, and the book says who is at home and where they may go.
@@ -59,7 +59,7 @@ the hardware, and what runs in Docker.
 | The Guardian on the square | the router. The carts ride round him, and his eye follows the nearest one |
 | The same house in two yards | one device in several networks: it stands in each of them, and behind it lies the shadow of itself in the other one's colour. Point at it and every copy lights up |
 | Tunnel | a network that comes and goes — the Back to Home VPN — while nobody is known to be in it. Once it has members it is drawn as a castle like any other, with a dashed line round it |
-| Castle in a ring of loose stones | the private network beyond the gate — "beyond the gateway" — when the way out does not lead straight to the internet: not ours, so it has no lines of access of its own, no fog through its eyes, and the map knocks at no doors in it. Its houses are those the router has met there, named like any other |
+| Castle in a ring of loose stones | the private network beyond the gate — "beyond the gateway" — when the way out does not lead straight to the internet: not ours, so it has no lines of access of its own, no view through its eyes, and the map knocks at no doors in it. Its houses are those the router has met there, named like any other |
 
 That is all that is on the map itself. Ports, rules and counters appear on hover, and in the
 book beside the map on click.
@@ -116,7 +116,7 @@ The interface around the map:
   the buttons to pin it, hide it or copy its MAC. A knock is a deed in the network: it is made
   once for an address, and again only by a button or, when it failed, by a click on the house. By an
   old snapshot nobody is knocked at: the address may have been another's then.
-- **Through its eyes:** the same click covers with fog everything the device cannot reach. Where
+- **Through its eyes:** the same click lays clouds over everything the device cannot reach. Where
   it may go is told in the book, one row for each place — the internet first, then the networks
   by their numbers: its pennant, its name and one word, "open", "shut" or "home" for its own.
   What goes the other way is counted — "shut, except 2" — and opens by a click: an address, or an
@@ -132,15 +132,20 @@ The interface around the map:
   after the line writes it in place, and Escape leaves it as it was. The router's lines are noted
   once for every network, whichever of its addresses they show.
   A click on a subnet's heading or walls
-  does the same for the whole subnet: dark is what none of its devices may reach. A network
-  reached whole but on some ports only is striped, the ports written on it; a network where
-  only some machines are reached, by rules of their own, stays dark and those machines show
-  through it, each with a board of its ports, one to a line, each with what its note says it is
-  («tcp 5223 — SimpleX…»). A rule meant for a few devices of the subnet is not the
-  subnet's reach: that network is striped, "only for" those devices. The fog is looked
-  through, not clicked: a click on a dark network turns the eyes to it. What decides is
-  `web/sight.js`, checked by the tests without a browser. The fog goes with the choice; from the
-  menu on the grass it can be cleared alone, with the details left open.
+  does the same for the whole subnet: in the clouds is what none of its devices may reach.
+- **The clouds** of a shut network lie in the castle's yard, behind its front wall and its gate, and
+  a golden padlock hangs under its name: who lives there is hidden, the castle is not. Where only
+  some machines are reached, by rules of their own, the clouds lie over the houses of the rest, and
+  each machine in sight has a board of its ports, one to a line, each with what its note says it is
+  («tcp 5223 — SimpleX…»). A network reached whole but on some ports only has a mist at its walls
+  and the ports on a board. A rule meant for a few devices of the subnet is not the subnet's reach:
+  that network has the mist too, and its board says "only for" those devices. The clouds part while
+  the pointer is on their castle; on a house, they part over every network that machine stands in.
+  A click goes through them: it turns the eyes to that network or that house. A house that is
+  pinned, or found by the search, stands over them. What may be reached is worked out in
+  `web/sight.js`, how it looks is in `web/clouds.js`, and the tests check both without a browser.
+  The clouds go with the choice; "Show everything" in the menu on the grass takes them away and
+  leaves the details open.
 - **Name and kind** of a device are chosen in the book, under "Name, picture and more", and land
   in the atlas next to the snapshot.
 - **Refresh:** the router's snapshot and the NAS's containers, taken anew at once — the very
@@ -151,7 +156,7 @@ The interface around the map:
   a subnet — name, colour, fold the yard, sorting, columns;
   a road — the rules, "what shuts it", a line for the router;
   the router — take a fresh snapshot, who reaches the router, who sees the map; the grass —
-  clear the fog, layers, how access is shown, "lay out again", save as a picture.
+  show everything, layers, how access is shown, "lay out again", save as a picture.
 - **A cart stands still while the mouse is on it**, and for ten seconds after it leaves.
   Otherwise its caption cannot be read: the cart rolls out from under the cursor mid-sentence.
   The caption names what the cart carries, too: the doors its rider knocks at on the far end
@@ -272,7 +277,7 @@ The interface around the map:
   while the goods change hands, fades out, and another sets off from its subnet.
 - **Find:** a name, an address or a MAC — the houses found are framed in gold and listed in the
   book.
-- **Keys:** `Esc` clears the fog, `R` refreshes, `F` finds, `1`/`2`/`3` switch how access is shown.
+- **Keys:** `Esc` drops the choice, `R` refreshes, `F` finds, `1`/`2`/`3` switch how access is shown.
 - **Snapshot:** you can look at how things were before — the hour in the bar is a list of the last
   twelve.
 - **Dark theme and the language** are chosen in the bar; the viewer's browser

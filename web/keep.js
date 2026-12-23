@@ -27,35 +27,46 @@ class Keep extends Builder {
     this.right = pixel(box.x + box.width);
     this.top = pixel(box.y);
     this.foot = pixel(box.y + box.height);
+    //: Where the walls stand: the foot of the back one and of the front one.
+    this.back = this.top + 9;
+    this.near = this.foot + 3;
     this.gate = gate && { side: gate.side, at: pixel(gate.at), half: Math.round(gate.wide / Canvas.SIZE / 2) };
     this.colour = Builder.ramp(colour);
     this.canvas = new Canvas(this.left - 16, this.top - 46, this.right + 18, this.foot + 16);
   }
 
   get node() {
-    const [back, front] = [this.top + 9, this.foot + 3];
-    const [west, east] = [this.left + 2, this.right - 3];
-    this.ground(back, front);
-    this.front(this.left, this.right, back, 'top');
-    this.tower(west, back + 1, Keep.BACK);
-    this.tower(east, back + 1, Keep.BACK);
-    this.sides(back, front);
-    this.front(this.left, this.right, front, 'foot');
-    const tall = this.room();
-    this.tower(west, front + 2, tall);
-    this.tower(east, front + 2, tall);
+    this.ground();
+    this.front(this.left, this.right, this.back, 'top');
+    this.towers(this.back + 1, Keep.BACK);
+    this.sides();
+    this.face();
     return this.canvas.node;
   }
 
+  /** What stands between the yard and us: a side gate, the front wall with its gate or its hangings, and the two towers. */
+  face() {
+    this.passage();
+    this.front(this.left, this.right, this.near, 'foot');
+    this.towers(this.near + 2, this.room());
+  }
+
+  /** The corner towers of one side, the left and the right. */
+  towers(foot, tall) {
+    this.tower(this.left + 2, foot, tall);
+    this.tower(this.right - 3, foot, tall);
+  }
+
   /** The yard's ground, and the shadows of the back and the left wall on it. */
-  ground(back, front) {
-    for (let y = back - 2; y < front; y += 1) {
+  ground() {
+    const { back, near } = this;
+    for (let y = back - 2; y < near; y += 1) {
       for (let x = this.left + 3; x < this.right - 3; x += 1) this.canvas.put(x, y, Look.YARD);
     }
     for (let x = this.left + 3; x < this.right - 3; x += 1) {
       for (let y = back; y < back + 2; y += 1) this.canvas.shade(x, y, 0.22);
     }
-    for (let y = back + 2; y < front; y += 1) {
+    for (let y = back + 2; y < near; y += 1) {
       for (let x = this.left + Keep.SIDE - 1; x < this.left + Keep.SIDE + 1; x += 1) this.canvas.shade(x, y, 0.22);
     }
   }
@@ -64,7 +75,7 @@ class Keep extends Builder {
   room() {
     const { least, most } = Keep.FRONT;
     const gate = this.gate;
-    if (!gate || gate.side === 'top' || gate.side === 'foot') return most;
+    if (!gate || !(gate.side in this.flanks)) return most;
     return Math.max(least, Math.min(most, this.foot + 5 - (gate.at + gate.half) + 1));
   }
 
@@ -104,14 +115,18 @@ class Keep extends Builder {
     }
   }
 
-  /** The side walls from above; where the road comes in there is a passage with planks and two turrets. */
-  sides(back, front) {
-    for (const [side, from] of [['left', this.left - 1], ['right', this.right - Keep.SIDE + 1]]) {
+  /** The side walls from above; where the road comes in there is a gap for the passage(). */
+  sides() {
+    for (const [side, from] of Object.entries(this.flanks)) {
       const gate = this.gate && this.gate.side === side ? this.gate : null;
-      const parts = gate ? [[back, gate.at - gate.half], [gate.at + gate.half, front]] : [[back, front]];
+      const parts = gate ? [[this.back, gate.at - gate.half], [gate.at + gate.half, this.near]] : [[this.back, this.near]];
       for (const [top, foot] of parts) this.side(from, top, foot, side);
-      if (gate) this.passage(from, gate, back, front);
     }
+  }
+
+  /** The left edge of each side wall. */
+  get flanks() {
+    return { left: this.left - 1, right: this.right - Keep.SIDE + 1 };
   }
 
   //: A side wall from above, its outer side to the left: merlons, the walk along them, the inner edge.
@@ -128,8 +143,11 @@ class Keep extends Builder {
 
   static PLANK = ['#3b2413', '#c08a50', '#a26f3c', '#8a5a2e'];
 
-  /** The way through a side wall: planks across the road and a turret on either side. */
-  passage(from, gate, back, front) {
+  /** The way through a side wall, when that is where the road comes in: planks across it and a turret on either side. */
+  passage() {
+    const gate = this.gate;
+    if (!gate || !(gate.side in this.flanks)) return;
+    const from = this.flanks[gate.side];
     const [top, foot] = [gate.at - gate.half, gate.at + gate.half];
     for (let x = from - 3; x < from + Keep.SIDE + 2; x += 1) {
       for (let y = top; y < foot; y += 1) {
@@ -139,8 +157,8 @@ class Keep extends Builder {
     }
     // A turret stands only where the wall leaves it room: next to a corner tower there is none.
     const middle = from + (Keep.SIDE - 1) / 2;
-    if (top - back > 13) this.turret(middle, top + 1, 17);
-    if (front + 2 - this.room() - foot > 13) this.turret(middle, foot + 16, 17);
+    if (top - this.back > 13) this.turret(middle, top + 1, 17);
+    if (this.near + 2 - this.room() - foot > 13) this.turret(middle, foot + 16, 17);
   }
 
   /** A corner tower: a round drum of stone and a pointed roof with a flag. */
@@ -171,5 +189,18 @@ class Keep extends Builder {
     }
     this.turret(middle - half - 5, foot + 1, 21);
     this.turret(middle + half + 5, foot + 1, 21);
+  }
+}
+
+/**
+ * What of a castle stands before its yard, alone, to be laid over what lies there. It is the same picture, pixel for pixel: only
+ * the shadows it casts are left out, for they lie on the castle already.
+ */
+class Rampart extends Keep {
+  get node() {
+    this.face();
+    const { cells } = this.canvas;
+    for (let at = 0; at < cells.length; at += 1) if (cells[at] >>> 24 < 255) cells[at] = 0;
+    return this.canvas.node;
   }
 }

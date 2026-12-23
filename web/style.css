@@ -333,6 +333,17 @@ details.opens > .bare + .inside { padding-left: 8px; }
 .notes { pointer-events: none; }
 .notes .sign { transition: opacity 120ms ease; }
 .notes .sign.away { opacity: 0; }
+/* The clouds over what the onlooker may not reach: web/clouds.js. Two pictures of a heap drift apart, one pixel of the map at a time, and by
+   the page's own clock (--since): a redraw does not throw them back. New ones gather one after another (--turn), and not out of nothing: a
+   browser that holds an animation back must not show what is shut as open. */
+.drift { animation: drift 11s steps(4) var(--since, 0s) infinite alternate; }
+.drift + .drift { animation-duration: 8s; animation-direction: alternate-reverse; }
+@keyframes drift { from { transform: translateX(-4px); } to { transform: translateX(4px); } }
+.cloud { transition: opacity 250ms ease; }
+.cloud.parted { opacity: .2; }
+.cloud.fresh { animation: gather 550ms ease-out calc(var(--turn, 0) * 70ms) backwards; }
+@keyframes gather { from { opacity: .35; transform: translateY(-22px); } }
+@media (prefers-reduced-motion: reduce) { .drift, .cloud.fresh { animation: none; } }
 
 /* --- the book -------------------------------------------------------------------------------------- */
 .book { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }

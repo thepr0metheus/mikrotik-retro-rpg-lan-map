@@ -4,7 +4,7 @@ import json
 import unittest
 
 from tests.binary import BASE
-from tests.pages import CABINET, LAPTOP, NODE, PHONE, answers
+from tests.pages import CABINET, IPAD, LAPTOP, NODE, PHONE, answers
 from tests.visitor import Visits
 
 MAP, IN_RUSSIAN = "GET /api/map?lang=en", "GET /api/map?lang=ru"
@@ -526,15 +526,16 @@ class LeafTest(Visits):
 
     def test_nobody_looks_through_the_eyes_of_what_is_gone(self):
         """A device is chosen, or a network, then a road; and in the snapshot of the day before there was neither of the two."""
-        fog = ("get", "#fog-stripes", "id")
-        for chosen in (f'[data-device="{LAPTOP}"]', f'[data-move="{self.GUESTS}"]'):
+        clouds = ("get", ".cloud", "data-state")
+        for chosen in (f'[data-device="{IPAD}"]', f'[data-move="{self.GUESTS}"]'):
             with self.subTest(chosen):
                 then = answers()[MAP]
-                then.update(devices=[one for one in then["devices"] if one["key"] != LAPTOP and self.GUESTS not in one["homes"]],
+                then.update(devices=[one for one in then["devices"] if self.GUESTS not in one["homes"]],
                             segments=[one for one in then["segments"] if one["key"] != self.GUESTS],
                             roads=[one for one in then["roads"] if self.GUESTS not in (one["source"], one["target"])])
-                seen = self.visit("index.html", ("click", chosen), ("click", ".lane"), fog, ("pick", "#shelf", "1"), fog, ("read", "#details h2"), told=self.told(then))
-                self.assertEqual(seen.found[:2], [["fog-stripes"], []])
+                seen = self.visit("index.html", ("click", chosen), ("click", ".lane"), clouds, ("pick", "#shelf", "1"), clouds, ("read", "#details h2"),
+                                  told=self.told(then))
+                self.assertEqual((sorted(seen.found[0]), seen.found[1]), (["hosts", "shut", "shut", "shut", "shut"], []))
                 self.assertEqual(len(seen.found[2]), 1, "the road is there, and is still told of")
 
     def test_what_is_opened_on_it_stays_open_in_whatever_language(self):
@@ -624,12 +625,15 @@ class LeafTest(Visits):
                           ("click", ".menu button", "ok"), ("read", "#details h2"), told={**self.told(), "PUT /api/segment": {}})
         self.assertEqual(seen.found, [["Visitors"]])
 
-    def test_when_the_fog_lifts_the_leaf_no_longer_tells_where_one_may_go(self):
+    def test_when_everything_is_shown_the_leaf_no_longer_tells_where_one_may_go(self):
         said = words("en")
-        heads = ("read", "#details h3")
-        seen = self.visit("index.html", ("click", f'[data-device="{LAPTOP}"]'), heads, ("menu", "#map"), ("click", ".menu button", said["tool.clear-fog"]), heads, told=self.told())
+        leaf, clouds = ("read", "#details h3"), ("get", ".cloud", "data-cloud")
+        seen = self.visit("index.html", ("click", f'[data-device="{IPAD}"]'), leaf, clouds, ("menu", "#map"), ("click", ".menu button", said["tool.show-everything"]),
+                          leaf, clouds, told=self.told())
         self.assertIn(said["device.reach"], seen.found[0])
-        self.assertNotIn(said["device.reach"], seen.found[1])
+        self.assertEqual(len(seen.found[1]), 5)
+        self.assertNotIn(said["device.reach"], seen.found[2])
+        self.assertEqual(seen.found[3], [], "and the clouds are gone from the map")
 
     def test_a_network_with_no_castle_is_told_of_too(self):
         """The VPN shows as a tunnel while nobody is known to be in it."""

@@ -160,8 +160,14 @@ class Castle {
     name.setAttribute('data-move', this.segment.key);
     name.classList.add('held');
     group.append(name);
-    group.addEventListener('pointerenter', () => page.hint.show(this.tell()));
-    group.addEventListener('pointerleave', () => page.hint.hide());
+    group.addEventListener('pointerenter', () => {
+      page.hint.show(this.tell());
+      page.clouds.part(this.segment.key, true);
+    });
+    group.addEventListener('pointerleave', () => {
+      page.hint.hide();
+      page.clouds.part(this.segment.key, false);
+    });
     group.addEventListener('click', () => page.showSegment(this.segment.key));
     group.addEventListener('contextmenu', (event) => {
       event.preventDefault();
@@ -185,14 +191,14 @@ class Castle {
     return MapPage.boardBox(this.place.x, this.box.y - Castle.PLATE, this.heading());
   }
 
-  /** The yard, its walls and its towers: what the fog covers. The board with the name stays above the fog. */
+  /** The ground the castle takes: the yard, its walls and its towers. */
   area() {
     const { x, y, width, height } = this.box;
     const { side, top } = Keep.AROUND;
     return { x: x - side, y: y - top, width: width + side * 2, height: height + top + side };
   }
 
-  /** Where the house of the n-th device stands in the yard: houses and the fog's windows share it. */
+  /** Where the house of the n-th device stands in the yard. */
   spot(order) {
     const column = Math.floor(order / this.rows);
     const row = order % this.rows;
@@ -200,7 +206,7 @@ class Castle {
              y: this.box.y + Look.MARGIN + 8 + row * Look.ROW.height };
   }
 
-  /** A device's row in the yard, for a window in the fog; null when the yard shows no houses. */
+  /** A device's row in the yard: the house and its name. null when the yard shows no such house. */
   rowOf(key) {
     const order = this.look.folded ? -1 : this.devices.findIndex((device) => device.key === key);
     if (order < 0) return null;
@@ -214,12 +220,12 @@ class Castle {
     return bits === '24' ? base.replace(/\.\d+$/, '.x') : network;
   }
 
-  houses(page) {
-    const box = this.box;
+  /** The houses in the yard, or those of them that are `shown`, each where it stands. */
+  houses(page, shown = this.devices) {
     const group = Svg.el('g');
     if (this.look.folded) return group;
-    this.devices.forEach((device, order) => {
-      const { x, y } = this.spot(order);
+    for (const device of shown) {
+      const { x, y } = this.spot(this.devices.indexOf(device));
       const house = Svg.el('g', { class: 'house', 'data-device': device.key });
       // A device that also stands in another subnet has the shadow of the same house behind
       // it, in that subnet's colour. It is not in two places by halves: it is wholly in both,
@@ -240,21 +246,13 @@ class Castle {
         }),
       );
       house.lastChild.textContent = Castle.label(device);
-      // Only those online stand in a yard, so there is nothing to mark and no need. A pinned
-      // house, though, stays on the map when dark: it alone asks for a frame.
-      if (!device.online) {
-        house.append(Svg.el('rect', {
-          x: x - 2, y: y - 2, width: 28, height: 28, fill: 'none', rx: 3,
-          stroke: Look.FOG, 'stroke-width': 2, 'stroke-dasharray': '3 3',
-        }));
-      }
       house.addEventListener('pointerenter', () => {
         page.hint.show(page.aboutDevice(device));
-        page.together(device.key, true);
+        page.together(device, true);
       });
       house.addEventListener('pointerleave', () => {
         page.hint.hide();
-        page.together(device.key, false);
+        page.together(device, false);
       });
       house.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -267,7 +265,7 @@ class Castle {
         }));
       }
       group.append(house);
-    });
+    }
     return group;
   }
 
@@ -530,34 +528,6 @@ class Hint {
   }
 }
 
-class Fog {
-  //: The fog's own colour: the night over a network one may not reach.
-  static COLOUR = '#1d2430';
-  static OPACITY = 0.72;
-
-  /** A dark cover with windows cut out of it: the machines one may reach show through. */
-  static dark(area, holes) {
-    if (!holes.length) {
-      return Svg.el('rect', { ...area, fill: Fog.COLOUR, opacity: Fog.OPACITY, rx: 6 });
-    }
-    const ring = (box) => `M${box.x} ${box.y}h${box.width}v${box.height}h${-box.width}Z`;
-    return Svg.el('path', { d: [area, ...holes].map(ring).join(' '), fill: Fog.COLOUR,
-                            opacity: Fog.OPACITY, 'fill-rule': 'evenodd' });
-  }
-
-  /** Stripes: the whole network, but only some of its doors. */
-  static striped(area) {
-    return Svg.el('rect', { ...area, fill: 'url(#fog-stripes)', rx: 6 });
-  }
-
-  static stripes() {
-    return Svg.el('defs', {},
-      Svg.el('pattern', { id: 'fog-stripes', width: 14, height: 14, patternUnits: 'userSpaceOnUse',
-                          patternTransform: 'rotate(45)' },
-      Svg.el('rect', { x: 0, y: 0, width: 7, height: 14, fill: Fog.COLOUR, opacity: Fog.OPACITY })));
-  }
-}
-
 class Menu {
   /**
    * The right-click menu: "do this to that", without taking one's eyes off the map.
@@ -663,8 +633,10 @@ class MapPage extends Page {
     this.book = new Book(this);
     this.details = this.book.details;
     this.eyes = '';
-    //: The subnet whose eyes the map looks through: its fog, its road signs. "" when none.
+    //: The subnet whose eyes the map looks through: its clouds, its road signs. "" when none.
     this.watching = '';
+    //: What lies over the map while it is looked at through somebody's eyes, as it was drawn last.
+    this.clouds = new Clouds();
     this.layers = { roads: true, devices: true, notes: true, carts: true };
     this.carts = [];
     //: The one cart the mouse holds — {key, node, since} — and when it let each one go. This
@@ -802,16 +774,17 @@ class MapPage extends Page {
     if (!this.world) return;
     cancelAnimationFrame(this.rolling);
     this.carts = [];
+    this.clouds = new Clouds(this.clouds);
     this.found = new Set(this.sought(this.asked).map((device) => device.key));
     // The frame has the island's own shape: in any other the pointer would miss what it points at.
     document.documentElement.style.setProperty('--island', (Look.FIELD.width / Look.FIELD.height).toFixed(4));
     this.map.setAttribute('viewBox', this.viewBox());
     const groups = {
       island: Svg.el('g'), roads: Svg.el('g'), notes: Svg.el('g', { class: 'notes' }),
-      castles: Svg.el('g'), devices: Svg.el('g'), carts: Svg.el('g'),
-      // The fog is looked through, never clicked: a click on a dark network is a click on that
-      // network — its heading, its walls, its houses — and turns the eyes to it.
-      fog: Svg.el('g', { 'pointer-events': 'none' }),
+      castles: Svg.el('g'), devices: Svg.el('g'), clouds: this.clouds.node, carts: Svg.el('g'),
+      // The clouds, and the boards over them, are looked through, never clicked: a click on a network in the clouds is a
+      // click on that network — its heading, its walls, its houses — and turns the eyes to it.
+      boards: Svg.el('g', { 'pointer-events': 'none' }),
     };
     this.groups = groups;
     const town = this.places.of('router');
@@ -850,13 +823,14 @@ class MapPage extends Page {
                           this.guidePost(this.places.of('guide')),
                           this.gatehouse(this.places.of('gate')));
     if (this.layers.carts) groups.carts.append(...this.harness(corridors));
-    if (this.eyes || this.watching) groups.fog.append(...this.fog(), ...this.pinned());
+    if (this.eyes || this.watching) groups.boards.append(...this.overcast());
     if (!this.layers.roads) groups.roads.classList.add('gone');
     if (!this.layers.devices) groups.devices.classList.add('gone');
     if (!this.layers.notes) groups.notes.classList.add('gone');
     // Findings above the castles: a flag and a sign must be seen, not hide behind a wall.
+    // The clouds lie in the castles, so the carts that ride out of these stay in sight.
     this.map.replaceChildren(groups.island, groups.roads, groups.castles, groups.devices,
-                             groups.carts, groups.notes, groups.fog);
+                             groups.clouds, groups.carts, groups.notes, groups.boards);
     this.signs = [...groups.notes.querySelectorAll('.sign')];
     if (this.carts.length) this.rolling = requestAnimationFrame(() => this.roll());
   }
@@ -1358,7 +1332,7 @@ class MapPage extends Page {
     return group;
   }
 
-  /** "The internet: way out only", beside the pier: the pier and the fog over it say it alike. */
+  /** "The internet: way out only", beside the pier: the pier and the clouds over it say it alike. */
   pierWords() {
     const at = this.places.of(this.world.ends.internet);
     return Svg.words(at.x + 130, at.y, say('pier.way-out'), { fill: '#eaf2ff', 'font-size': 16 });
@@ -1409,55 +1383,58 @@ class MapPage extends Page {
   }
 
   /**
-   * The fog, through the eyes of a device or of a whole subnet: dark where it cannot go,
-   * striped where it reaches a whole network on some ports only, and dark with windows where
-   * it reaches only some machines — those machines show through. What decides is web/sight.js.
+   * The map through the eyes of a device or of a whole subnet: clouds lie over what it cannot reach, and over them stands
+   * what the map says of it. What may be reached is worked out in web/sight.js, how it looks is in web/clouds.js.
    */
-  fog() {
+  overcast() {
     const device = this.eyes ? this.world.device(this.eyes) : null;
     const sight = this.sight();
     const verdicts = device ? sight.ofDevice(device) : sight.ofSegment(this.watching);
-    const covers = [Fog.stripes()];
-    for (const castle of this.castles) {
-      const verdict = verdicts.get(castle.segment.key);
-      covers.push(...this.cover(castle.area(), verdict, castle));
-      // A dark network still says which it is: its board is drawn again, above its fog.
-      if (!verdict || !['home', 'open'].includes(verdict.state)) {
-        covers.push(this.board(castle.place.x, castle.box.y - Castle.PLATE, castle.heading(), castle.segment.colour));
-      }
+    const verdict = (key) => Clouds.verdict(verdicts, key);
+    const clear = (key) => !Clouds.OVER[verdict(key).state];
+    const boards = [];
+    // From the top of the map down, for the lower is the nearer.
+    for (const castle of [...this.castles].sort((one, other) => one.box.y - other.box.y)) {
+      const { key, colour } = castle.segment;
+      if (clear(key)) continue;
+      this.clouds.over(castle, verdict(key));
+      // They do not hide whoever is pinned or has just been found.
+      const aloft = castle.devices.filter((device) => device.pinned || this.found.has(device.key));
+      if (aloft.length && this.layers.devices) boards.push(castle.houses(this, aloft));
+      boards.push(...this.exceptions(castle.area(), verdict(key), castle));
+      // A network in the clouds still says which it is: its board is drawn again, above them.
+      boards.push(this.board(castle.place.x, castle.box.y - Castle.PLATE, castle.heading(), colour));
+      if (verdict(key).state === 'shut') boards.push(Clouds.lock(castle.plate()));
     }
-    const pier = this.places.of(this.world.ends.internet);
-    const sea = verdicts.get(this.world.ends.internet);
-    covers.push(...this.cover({ x: pier.x - 70, y: pier.y - 46, width: 300, height: 92 }, sea, null));
-    // The way out still says what it is when it is dark: its words are drawn again, above.
-    if (!sea || !['home', 'open'].includes(sea.state)) covers.push(this.pierWords());
-    return covers;
+    const { internet } = this.world.ends;
+    if (clear(internet)) return boards;
+    const pier = this.places.of(internet);
+    this.clouds.overPier(internet, pier, verdict(internet).state);
+    // The place the pier takes with its words: a board stands under them.
+    const ground = { x: pier.x - 70, y: pier.y - 46, width: 300, height: 92 };
+    boards.push(...this.exceptions(ground, verdict(internet), null), this.pierWords());
+    return boards;
   }
 
-  /** One network's cover, by what the onlooker may reach of it. A verdict unknown is dark. */
-  cover(area, verdict = { state: 'shut' }, castle) {
-    // The fog's words stand under the network, never over its houses: below it, or above it
-    // when below there is no more island.
+  /** What stands on the boards of a network that is not open: the doors that are, or those to whom it is. */
+  exceptions(area, verdict, castle) {
+    // The words stand under the network, never over its houses: below it, or above it when below there is no more island.
     const middle = (words) => {
       const height = MapPage.boardBox(0, 0, words).height;
       const below = area.y + area.height + 4;
       const y = below + height > Look.FIELD.height - Look.SHORE ? area.y - height - 4 : below;
       return this.board(area.x + area.width / 2, y, words, Look.ROAD_EDGE);
     };
-    const covers = {
-      home: () => [],
-      open: () => [],
-      shut: () => [Fog.dark(area, [])],
-      ports: () => [Fog.striped(area), middle(say('fog.ports', { ports: verdict.ports.join(', ') }))],
-      some: () => [Fog.striped(area), middle(say('fog.some', { who: verdict.members.join(', ') }))],
+    const said = {
+      shut: () => [],
+      ports: () => [middle(say('clouds.ports', { ports: verdict.ports.join(', ') }))],
+      some: () => [middle(say('clouds.some', { who: verdict.members.join(', ') }))],
       hosts: () => {
-        const holes = [];
         const signs = [];
         const unseen = [];
         for (const host of verdict.hosts) {
           const row = castle && host.device ? castle.rowOf(host.device) : null;
           if (row) {
-            holes.push(row);
             if (host.ports.length) {
               signs.push(this.board(row.x + row.width / 2, row.y + row.height, this.doorLines(host), Look.ROAD_EDGE, true));
             }
@@ -1466,14 +1443,14 @@ class MapPage extends Page {
             unseen.push(host.ports.length ? `${who}: ${host.ports.join(', ')}` : who);
           }
         }
-        if (unseen.length) signs.push(middle(say('fog.hosts', { hosts: unseen.join('; ') })));
-        return [Fog.dark(area, holes), ...signs];
+        if (unseen.length) signs.push(middle(say('clouds.hosts', { hosts: unseen.join('; ') })));
+        return signs;
       },
     };
-    return (covers[verdict.state] || covers.shut)();
+    return said[verdict.state]();
   }
 
-  /** A machine's doors as the fog's board lists them: one to a line, each with what its note says it is. */
+  /** A machine's doors as the board under it lists them: one to a line, each with what its note says it is. */
   doorLines(host) {
     return Sight.doors(host.ports).map(({ label, group }) => {
       const gist = Sight.gist(this.note(host.ip, label, group).text);
@@ -1571,7 +1548,7 @@ class MapPage extends Page {
   tools(device) {
     const row = Rows.node('div', 'tools');
     const put = (label, run, on) => row.append(Rows.button(label, run, on ? 'on' : ''));
-    if (this.eyes === device.key) put(say('tool.clear-fog'), () => this.blind());
+    if (this.eyes === device.key) put(say('tool.show-everything'), () => this.blind());
     else if (!this.beyondOnly(device)) put(say('tool.where-it-may-go'), () => this.showDevice(device));
     put(say(device.pinned ? 'tool.unpin' : 'tool.pin'),
         () => this.remember(device, { pinned: !device.pinned }), device.pinned);
@@ -1619,7 +1596,7 @@ class MapPage extends Page {
 
   fieldMenu() {
     return [
-      { label: say('tool.clear-fog'), on: Boolean(this.eyes || this.watching), run: () => this.blind() },
+      { label: say('tool.show-everything'), on: Boolean(this.eyes || this.watching), run: () => this.blind() },
       { label: say('menu.access-shown-as'), nest: () => this.shows() },
       { label: say('menu.layers'), nest: () => this.layerList() },
       { split: true },
@@ -1980,30 +1957,17 @@ class MapPage extends Page {
   }
 
   /**
-   * One device, several yards: point at it in one and it lights up in all of them.
+   * One device, several yards: point at it in one and it lights up in all of them. The clouds part over each of those yards,
+   * or it would light up unseen.
    *
    * That is the whole of "these are the same device" said without a word, and it has to be
    * said — two identical houses in two yards read as two devices otherwise.
    */
-  together(key, lit) {
-    for (const node of this.map.querySelectorAll(`[data-device="${CSS.escape(key)}"]`)) {
+  together(device, lit) {
+    for (const node of this.map.querySelectorAll(`[data-device="${CSS.escape(device.key)}"]`)) {
       node.classList.toggle('lit', lit);
     }
-  }
-
-  /** Pinned houses are drawn over the fog: they are the ones being watched. */
-  pinned() {
-    const kept = this.world.devices.filter((device) => device.pinned && !device.hidden);
-    if (!kept.length) return [];
-    const group = Svg.el('g');
-    for (const castle of this.castles) {
-      const mine = kept.filter((device) => this.livesIn(device, castle.segment.key));
-      if (!mine.length) continue;
-      const seen = new Castle(castle.segment, mine, castle.place, { ...castle.look, folded: false });
-      seen.devices = mine;
-      group.append(seen.houses(this));
-    }
-    return [group];
+    for (const { segment: { key } } of this.castles) if (this.livesIn(device, key)) this.clouds.part(key, lit);
   }
 
   static LINE = 19;
@@ -2091,7 +2055,7 @@ class MapPage extends Page {
   }
 
   /**
-   * A click on a house is "through its eyes": the fog at once, the list of roads at once.
+   * A click on a house is "through its eyes": the clouds at once, the list of roads at once.
    * That is what a map leads one to expect: poke a dweller and see where it goes.
    */
   showDevice(device) {
@@ -2114,7 +2078,7 @@ class MapPage extends Page {
 
   /**
    * A click on a subnet's heading or its walls is the same, through the eyes of the whole
-   * subnet: what none of its devices may reach goes dark, and its road signs come out.
+   * subnet: clouds gather over what none of its devices may reach, and its road signs come out.
    */
   showSegment(key) {
     // The yard beyond the gate is looked at, not looked through: its rules are not ours.
@@ -2264,7 +2228,7 @@ class MapPage extends Page {
   /**
    * Where a device, or a whole subnet, may go, line by line: the internet first, then the
    * networks by their numbers. A line is a mark and the place, and its exceptions; the networks
-   * are judged as the fog judges them, by web/sight.js.
+   * are judged as the clouds judge them, by web/sight.js.
    *
    * The router has no line of its own: its address in the onlooker's network is one of that
    * network's addresses, so it stands inside that network's line — as an exception, when it is
@@ -2525,7 +2489,7 @@ class MapPage extends Page {
     }
   }
 
-  /** The fog lifts, and what lies open in the book is told without it. */
+  /** The clouds are gone, and what lies open in the book is told without them. */
   blind() {
     this.eyes = '';
     this.watching = '';
@@ -2541,7 +2505,7 @@ class MapPage extends Page {
       && Math.abs(this.eye.y - panning.eye.y) < MapPage.STILL;
   }
 
-  /** The choice is dropped, by a click on the grass, by the cross of a leaf, by Escape: the fog lifts and the journal lies open again. */
+  /** The choice is dropped, by a click on the grass, by the cross of a leaf, by Escape: the clouds are gone and the journal lies open again. */
   forget() {
     const chosen = this.eyes || this.watching || this.asked;
     Object.assign(this, { eyes: '', watching: '', asked: '' });

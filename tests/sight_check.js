@@ -1,6 +1,6 @@
 'use strict';
 
-/* What a device or a subnet may reach, as the fog will draw it: verdicts as JSON, no browser. */
+/* What a device or a subnet may reach, as the clouds on the map are laid by it: verdicts as JSON, no browser. */
 
 const path = require('path');
 const { Sight } = require(path.join(__dirname, '..', 'web', 'sight.js'));

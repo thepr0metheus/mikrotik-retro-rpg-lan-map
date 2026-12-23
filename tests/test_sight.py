@@ -1,4 +1,4 @@
-"""What a device or a subnet may reach: the five things a network can be in the fog."""
+"""What a device or a subnet may reach: the six things a network can be to whoever looks."""
 import json
 import shutil
 import subprocess
@@ -60,14 +60,14 @@ WORLD = {
 }
 
 
-@unittest.skipUnless(NODE, "node is not installed: the fog's rules cannot be checked")
+@unittest.skipUnless(NODE, "node is not installed: what may be reached cannot be checked")
 class SightTest(unittest.TestCase):
     def look(self, **who) -> dict:
         done = subprocess.run([NODE, str(HARNESS), json.dumps(WORLD), json.dumps(who)],
                               capture_output=True, text=True, check=True)
         return json.loads(done.stdout)
 
-    def test_a_subnet_that_reaches_one_machine_sees_that_machine_alone_through_the_dark(self):
+    def test_a_subnet_that_reaches_one_machine_sees_that_machine_alone(self):
         seen = self.look(segment="ups")
         self.assertEqual(seen["ups"], {"state": "home"})
         self.assertEqual(seen["nas"], {"state": "hosts", "hosts": [
@@ -75,11 +75,11 @@ class SightTest(unittest.TestCase):
         self.assertEqual(seen["internet"], {"state": "open"})
         self.assertEqual((seen["lab"], seen["home"]), ({"state": "shut"}, {"state": "shut"}))
 
-    def test_machines_reached_on_every_port_show_through_with_no_ports_written(self):
+    def test_machines_reached_on_every_port_have_no_ports_written(self):
         hosts = self.look(segment="nas")["lab"]["hosts"]
         self.assertEqual({host["name"]: host["ports"] for host in hosts}, {"GPU box": ["tcp 7990"], "Mac mini": []})
 
-    def test_a_whole_network_on_some_ports_is_striped_with_the_ports(self):
+    def test_a_whole_network_on_some_ports_is_told_with_the_ports(self):
         self.assertEqual(self.look(segment="lab")["nas"], {"state": "ports", "ports": ["tcp 443", "udp 53"]})
 
     def test_a_rule_for_one_device_is_not_the_subnets_reach_but_is_told_apart(self):
@@ -141,7 +141,7 @@ class SightTest(unittest.TestCase):
 
 @unittest.skipUnless(NODE, "node is not installed: the board's doors cannot be checked")
 class DoorsTest(unittest.TestCase):
-    """A machine's doors on the fog's board and in the details: one to a line, each with what its note says it is."""
+    """A machine's doors on the board under it and in the details: one to a line, each with what its note says it is."""
 
     def ask(self, labels=(), notes=()) -> dict:
         done = subprocess.run([NODE, str(DOORS), json.dumps({"labels": list(labels), "notes": list(notes)})],

@@ -3,12 +3,11 @@
 /*
  * What a device, or a whole subnet, may reach: network by network, how much of it.
  *
- * The fog on the map is drawn from this. A network is one of five things to whoever looks:
+ * The clouds on the map are laid by this: web/clouds.js. A network is one of six things to whoever looks:
  *   home   — where the onlooker lives;
  *   open   — the whole of it, every port;
- *   ports  — the whole of it, but only on some ports: drawn in stripes, the ports written on;
- *   hosts  — only some of the machines in it, by rules of their own: the network stays dark
- *            and those machines alone show through;
+ *   ports  — the whole of it, but only on some ports: these are written on a board;
+ *   hosts  — only some of the machines in it, by rules of their own: clouds lie over the rest;
  *   some   — for a subnet: nothing for all of its devices, something for a few of them;
  *   shut   — nothing at all.
  *

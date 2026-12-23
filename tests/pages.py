@@ -19,8 +19,8 @@ NAS = "192.168.20.10"
 SAID = ("/api/map", "/api/names", "/api/houses", "/api/specs", "/api/containers")
 PLAIN = ("/api/langs", "/api/history", "/api/settings")
 
-#: Some of its devices, by their keys: the NAS, a laptop, a phone, and the phone that comes over the VPN.
-CABINET, LAPTOP, PHONE, PHONE_AWAY = "02:00:00:00:01:09", "02:00:00:00:01:00", "02:00:00:00:01:02", "192.168.216.2"
+#: Some of its devices, by their keys: the NAS, a laptop, a phone, a guest's old iPad, and the phone that comes over the VPN.
+CABINET, LAPTOP, PHONE, IPAD, PHONE_AWAY = "02:00:00:00:01:09", "02:00:00:00:01:00", "02:00:00:00:01:02", "02:00:00:00:01:08", "192.168.216.2"
 #: The card that makes the two phones one, written down twice: at home and over the VPN it has two addresses.
 TWIN = {"device": PHONE_AWAY, "by": "owner", "name": "Phone", "model": "iPhone 15", "os": "iOS", "cores": 6, "ram_gb": 6}
 
