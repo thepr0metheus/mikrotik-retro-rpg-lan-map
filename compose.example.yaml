@@ -6,6 +6,9 @@ services:
     build: .
     image: lan-map:latest
     container_name: lan-map
+    # The map is one binary with no handler of signals: an init passes `docker compose stop`'s
+    # SIGTERM on, and it ends at once instead of after ten seconds of 502 from DSM's proxy.
+    init: true
     labels:
       # The name the reverse proxy serves the map by: the map's own list of containers shows the
       # port by it.
@@ -45,6 +48,8 @@ services:
     image: lan-map:latest
     pull_policy: never
     container_name: lan-map-containers
+    # The watcher is the same binary: an init passes SIGTERM on to it as well.
+    init: true
     user: "1000:1000"
     group_add:
       - "0"      # when the Docker socket is root:root 0660
@@ -56,15 +61,15 @@ services:
       - ..:/apps:ro
       # On a Synology NAS, DSM's own gate, read-only, at the paths DSM's links point to: the
       # reverse proxy's nginx folder and the firewall's settings. Only names, ports, targets and
-      # allow/deny lines are copied out of them (lan_map/gate.py).
+      # allow/deny lines are copied out of them (crates/rules/src/gate.rs).
       # - /usr/local/etc/nginx:/usr/local/etc/nginx:ro
       # - /usr/syno/etc/firewall.d:/usr/syno/etc/firewall.d:ro
     # A snapshot at the start and on each note from the map's POST /api/refresh: nothing on a
     # schedule. `--every 3600` brings an hourly round back.
-    command: ["python", "-m", "lan_map.containers", "--every", "0"]
+    command: ["/app/lan-map", "containers", "--every", "0"]
     # Healthy means Docker's socket answers: the one thing a round needs.
     healthcheck:
-      test: ["CMD", "python", "-c", "import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect('/var/run/docker.sock')"]
+      test: ["CMD", "/app/lan-map", "containers", "--check"]
       interval: 5m
       timeout: 5s
       start_period: 2m

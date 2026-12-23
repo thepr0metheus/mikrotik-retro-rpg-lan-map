@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-page="main">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,49 +16,53 @@
 </head>
 <body>
 <header class="bar">
-  <h1 data-say="app.title">Network map</h1>
-  <div class="row">
-    <label class="label" for="seek" data-say="bar.find">Find:</label>
-    <input type="search" id="seek" placeholder="name, address, MAC" data-say-placeholder="bar.find.hint">
+  <h1 class="unseen" data-say="app.title">Network map</h1>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="controls">
+    <label class="search"><span data-icon="seek"></span>
+      <input type="search" id="seek" placeholder="name, address, MAC" data-say-placeholder="bar.find.hint"
+             aria-label="Find on the map" data-say-label="bar.find"></label>
+    <div class="time">
+      <p class="when" id="when" data-say="bar.reading">reading the snapshot…</p>
+      <select id="shelf" title="Snapshot" data-say-title="bar.snapshot" hidden></select>
+      <button type="button" id="refresh" title="Refresh: read the router and the containers again"
+              data-say-title="bar.refresh" data-icon="again"></button>
+    </div>
+    <button type="button" id="theme" title="light or dark" data-say-title="bar.theme" data-icon="moon"></button>
+    <span class="speak"><label class="unseen" for="tongue" data-say="bar.language">Language</label>
+      <select id="tongue" title="the page remembers your choice" data-say-title="bar.language.hint"></select></span>
   </div>
-  <div class="row">
-    <label class="label" for="shelf" data-say="bar.snapshot">Snapshot:</label>
-    <select id="shelf" hidden></select>
-  </div>
-  <p class="when" id="when" data-say="bar.reading">reading the snapshot…</p>
-  <div class="row">
-    <button type="button" id="out" title="zoom out" data-say-title="bar.zoom.out">−</button>
-    <button type="button" id="zoom" title="the whole island" data-say-title="bar.zoom.whole">100%</button>
-    <button type="button" id="in" title="zoom in" data-say-title="bar.zoom.in">+</button>
-  </div>
-  <div class="row">
-    <label class="label" for="tongue" data-say="bar.language">Language:</label>
-    <select id="tongue" title="the page remembers your choice" data-say-title="bar.language.hint"></select>
-  </div>
-  <button type="button" id="theme" title="light or dark" data-say-title="bar.theme">☾</button>
-  <button type="button" id="refresh" data-say="bar.refresh">Refresh</button>
 </header>
 
 <p class="trouble" id="trouble" hidden></p>
-<p class="news" id="news" hidden></p>
 
 <main>
-  <div class="field">
-    <svg id="map" class="map" viewBox="0 0 1200 860" role="img"
-         aria-label="Home network map: subnets, roads and devices"
-         data-say-label="map.about"></svg>
-    <div class="hint" id="hint" hidden></div>
+  <div class="ground">
+    <div class="field">
+      <svg id="map" class="map" viewBox="0 0 1200 860" role="img"
+           aria-label="Home network map: subnets, roads and devices"
+           data-say-label="map.about"></svg>
+      <div class="hint" id="hint" hidden></div>
+      <div class="zoom">
+        <button type="button" id="in" title="zoom in" data-say-title="bar.zoom.in">+</button>
+        <button type="button" id="zoom" title="the whole map" data-say-title="bar.zoom.whole">100%</button>
+        <button type="button" id="out" title="zoom out" data-say-title="bar.zoom.out">−</button>
+      </div>
+    </div>
   </div>
 
-  <section class="scroll" id="scroll">
-    <h2 data-say="scroll.title">Details</h2>
-    <p class="quiet" data-say="scroll.hint">Point at a road or a subnet to see what it lets through. Click to read the rules.</p>
-  </section>
-
-  <section class="journal">
-    <ul class="chips" id="findings"></ul>
-    <ul class="notes" id="notes"></ul>
-    <div class="watchers" id="watchers" hidden></div>
+  <section class="book">
+    <nav class="bookmarks">
+      <button type="button" class="bookmark" data-open="journal"><span data-say="journal.title">Journal</span>
+        <b class="badge" id="fresh" hidden></b></button>
+      <button type="button" class="bookmark" data-open="details"><span data-say="details.title">Details</span></button>
+    </nav>
+    <div class="pages">
+      <div class="leaf" id="journal"></div>
+      <div class="leaf" id="details" hidden>
+        <p class="quiet" data-say="details.hint">Point at a road or a subnet to see what it lets through. Click to read the rules.</p>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -68,6 +72,25 @@
 <script src="sprites.js"></script>
 <script src="geometry.js"></script>
 <script src="sight.js"></script>
+<script src="world.js"></script>
+<script src="look.js"></script>
+<script src="canvas.js"></script>
+<script src="builder.js"></script>
+<script src="grass.js"></script>
+<script src="roads.js"></script>
+<script src="keep.js"></script>
+<script src="plaza.js"></script>
+<script src="stands.js"></script>
+<script src="carts.js"></script>
+<script src="materials.js"></script>
+<script src="icons.js"></script>
+<script src="portraits.js"></script>
+<script src="rows.js"></script>
+<script src="bar.js"></script>
+<script src="reach.js"></script>
+<script src="journal.js"></script>
+<script src="details.js"></script>
+<script src="book.js"></script>
 <script src="map.js"></script>
 </body>
 </html>

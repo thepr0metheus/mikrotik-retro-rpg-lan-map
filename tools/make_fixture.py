@@ -2,8 +2,9 @@
 
 What is replaced: MAC addresses, device names and captions, Wi-Fi network names, neighbour names.
 What stays: network addresses, the firewall rules with their comments, the counters, DNS names.
-What never gets this far: secrets. The snapshot is read through `Snapshot`, which drops them, so
-a snapshot written before they were dropped cannot carry a VPN key into git.
+What never gets this far: secrets. The snapshot is read by the map itself, `lan-map scrubbed`,
+which drops them as it drops them on every reading, so a snapshot written before they were
+dropped cannot carry a VPN key into git. The map is target/release/lan-map, or LAN_MAP_BIN.
 The model and rule-reader tests rest on those, and there is nothing personal in them.
 
 The replacement runs right through: one and the same name always becomes one and the same
@@ -13,12 +14,11 @@ Numbering follows the order things are met, not a hash: the original cannot be r
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from lan_map.snapshot import Snapshot  # noqa: E402  (the tool runs as a script, not a package)
 
 #: The fields that get replaced: field name → what to call the replacement.
 FIELDS = {
@@ -78,11 +78,19 @@ def scrub(value: str, names: Pseudonyms, people: tuple = ()) -> str:
     return value
 
 
+def scrubbed(base: Path, source: Path) -> dict:
+    """The snapshot as the map reads it: its secrets are left out by the map, the one place that
+    knows which fields are secret."""
+    binary = Path(os.environ.get("LAN_MAP_BIN") or base / "target" / "release" / "lan-map")
+    done = subprocess.run([str(binary), "scrubbed", str(source)], capture_output=True, text=True, check=True)
+    return json.loads(done.stdout)
+
+
 def main() -> int:
     base = Path(__file__).resolve().parent.parent
     source, target = base / "data" / "snapshot.json", base / "fixtures" / "snapshot.json"
     if not source.is_file():
-        print(f"no snapshot at {source}: run `python3 -m lan_map` first", file=sys.stderr)
+        print(f"no snapshot at {source}: run `target/release/lan-map snapshot` first", file=sys.stderr)
         return 1
     listed = base / "data" / PEOPLE_FILE
     if not listed.is_file():
@@ -91,7 +99,7 @@ def main() -> int:
         return 1
     people = tuple(line.strip() for line in listed.read_text(encoding="utf-8").splitlines()
                    if line.strip() and not line.startswith("#"))
-    payload = clean(Snapshot.read(source).to_payload(), people)
+    payload = clean(scrubbed(base, source), people)
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"the sample is ready: {target}")
     return 0

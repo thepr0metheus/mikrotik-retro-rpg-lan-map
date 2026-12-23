@@ -1,54 +1,96 @@
 'use strict';
 
 /*
- * The page of services and networks: who the network is talking to out in the world.
+ * The page of services and networks: who the network is talking to out in the world, and who of the house goes there.
  *
- * Nothing here is typed. Every line is a far end of the live walks in the latest snapshot,
- * named by the router's own answers — now, or remembered — or by the map's table of houses,
- * and whatever none of them could name is listed as unknown rather than passed over. The page
- * used to be a form for a table of one's own; the one reader it had wanted the answer, not the
- * form.
+ * Nothing here is typed. Every arrow is a far end of the live walks in the latest snapshot, named by the router's own answers —
+ * now, or remembered — or by the map's table of houses, and whatever none of them could name is listed as nameless rather than
+ * passed over: by those who go there, for it is them one would ask.
  *
  * The page holds no words of its own: every line comes from the dictionary in lang.js, by key.
  */
 
-class HousesPage extends Page {
-  async load() {
-    let answer;
-    try {
-      answer = await Api.request('GET', `/api/houses?lang=${tongue.code}`);
-    } catch (err) {
-      this.warn(err.message);
-      return;
+class HousesPage extends Scene {
+  async ask() {
+    return Api.request('GET', `/api/houses?lang=${tongue.code}`);
+  }
+
+  nodes(face) {
+    return new Guidepost(this).nodes(face);
+  }
+}
+
+/** The post with its arrows, as one answer of the server puts them up. */
+class Guidepost {
+  constructor({ answer, world, sprites }) {
+    Object.assign(this, { answer, world, sprites });
+  }
+
+  nodes(face) {
+    const { known, unknown } = this.answer;
+    const post = known.length ? Rows.node('ul', 'post', ...known.map((one) => this.arrow(one))) : '';
+    const strangers = unknown.length ? this.strangers() : '';
+    return [
+      Rows.speaker(face, this.lead()),
+      post || strangers ? Rows.node('div', post && strangers ? 'journeys' : 'journeys whole', post, strangers) : '',
+    ];
+  }
+
+  /** With nobody known there may still be somebody out there, or nobody at all, or nothing was looked at: three different answers. */
+  lead() {
+    const { known, unknown, missing } = this.answer;
+    if (known.length) return say('houses.lead', { services: Count.of(known.length, 'with'), first: known[0].who });
+    if (unknown.length) return say('houses.all-nameless');
+    return missing || say('houses.none');
+  }
+
+  /** The longer the more connections: the share of the busiest. How many pixels that is, the style sheet knows: a phone is narrower. */
+  arrow(one) {
+    const sign = Rows.node('div', 'arrow', Rows.node('span', '', one.who), Rows.node('b', '', one.count.toLocaleString(tongue.code)));
+    sign.style.setProperty('--share', (one.count / this.answer.known[0].count).toFixed(3));
+    return Rows.node('li', '', sign, Rows.node('div', 'beside', this.visitors(one),
+      one.addresses > 1 ? Rows.node('small', '', Count.of(one.addresses, 'address')) : '', one.by === 'name' ? '' : Guidepost.guess(one.by)));
+  }
+
+  /** A name that is not the router's answer of now is a guess, the surer or the less so, and says which. */
+  static guess(by) {
+    const guess = Rows.node('small', '', say(`houses.by.${by}`));
+    guess.title = say(`houses.by.${by}.why`);
+    return guess;
+  }
+
+  // --- who goes there ----------------------------------------------------------------------------
+  visitors(one) {
+    return Rows.node('div', 'visitors', ...this.who(one).map((visitor) => Rows.node('span', 'visitor', this.sprites.icon(visitor.kind), visitor.name,
+      Rows.node('b', '', visitor.count.toLocaleString(tongue.code)))));
+  }
+
+  /** Who goes to a far end, the busiest first. A device with two addresses, at home and over the VPN, is still one. */
+  who({ visitors }) {
+    const many = new Map();
+    for (const { ip, count } of visitors) {
+      const device = this.world.dweller(ip) || { key: ip, name: '', kind: '' };
+      const kept = many.get(device.key) || { key: device.key, name: device.name || ip, kind: device.kind, count: 0 };
+      kept.count += count;
+      many.set(device.key, kept);
     }
-    this.warn(answer.missing || '');
-    this.draw(answer);
+    return [...many.values()].sort((one, other) => other.count - one.count);
   }
 
-  /**
-   * Both lists. Two empty ones are not "nobody out there" when there was nothing to look at:
-   * then the reason stands above them and the known list stays silent rather than say "none".
-   */
-  draw(answer) {
-    const known = answer.known || [];
-    const unknown = answer.unknown || [];
-    const taken = document.getElementById('taken');
-    taken.hidden = !answer.taken;
-    if (answer.taken) taken.textContent = say('houses.taken', { time: Page.clock(answer.taken) });
-    const none = answer.missing ? [] : [Page.words(say('houses.known.none'), 'quiet')];
-    document.getElementById('known').replaceChildren(
-      ...(known.length ? known.map((one) => Page.line(one.who, HousesPage.about(one))) : none));
-    document.getElementById('unknown-part').hidden = !unknown.length;
-    document.getElementById('unknown').replaceChildren(
-      ...unknown.map((one) => Page.line(one.ip, say('houses.connections', { count: one.count }))));
-  }
-
-  /** How much of the traffic a line carries, and how it is known when that is not a plain fact. */
-  static about(one) {
-    const parts = [say('houses.connections', { count: one.count })];
-    if (one.addresses > 1) parts.push(say('houses.addresses', { count: one.addresses }));
-    if (one.by !== 'name') parts.push(say(`houses.by.${one.by}`));
-    return parts.join(' · ');
+  /** The addresses nothing could name, by who goes there. */
+  strangers() {
+    const heaps = new Map();
+    for (const { ip, visitors } of this.answer.unknown) {
+      for (const visitor of this.who({ visitors })) {
+        const heap = heaps.get(visitor.key) || { ...visitor, ends: [] };
+        heap.ends.push(visitor.count > 1 ? `${ip} ×${visitor.count}` : ip);
+        heaps.set(visitor.key, heap);
+      }
+    }
+    const rows = [...heaps.values()].sort((one, other) => other.ends.length - one.ends.length)
+      .map(({ name, kind, ends }) => Rows.row({ pic: this.sprites.icon(kind), what: name, about: ends.map((end) => Rows.node('span', 'path', end)),
+                                                how: String(ends.length), name: 'rule' }));
+    return Rows.node('section', 'panel', Rows.heading(say('houses.nameless'), this.answer.unknown.length), Rows.words(say('houses.nameless.why'), 'quiet'), ...rows);
   }
 }
 

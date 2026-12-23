@@ -3,60 +3,81 @@
 /*
  * The page of names: the router's own static DNS records, and where each of them leads.
  *
- * Every device that asks the router for names gets these answers, so this is the list of
- * names that mean something at home. Nothing here is typed. Every line is a record as the
- * router holds it, grouped by the answer it gives, and every group says who on the map holds
- * that answer — the router, a device, or nobody, which gets a section of its own rather than
- * being passed over. Below them: whom each network's devices ask. Where that is not the
- * router, the names above do not work there.
+ * Every device that asks the router for names gets these answers, so this is the list of names that mean something at home.
+ * Nothing here is typed: every notice is a record as the router holds it. Whoever answers to names — the router, a device,
+ * somebody outside — has a board, and the names are pinned to it; those that lead to nobody hang on boards of their own, above
+ * the rest. Below them: whom each network's devices ask. Where that is not the router, the names above do not work there.
  *
  * The page holds no words of its own: every line comes from the dictionary in lang.js, by key.
  */
 
-class NamesPage extends Page {
-  async load() {
-    let answer;
-    try {
-      answer = await Api.request('GET', `/api/names?lang=${tongue.code}`);
-    } catch (err) {
-      this.warn(err.message);
-      return;
-    }
-    this.warn(answer.missing || '');
-    this.draw(answer);
+class NamesPage extends Scene {
+  async ask() {
+    return Api.request('GET', `/api/names?lang=${tongue.code}`);
   }
 
-  /**
-   * The names by where they lead, then those leading to nobody, then who asks the router.
-   * Empty lists are not "no names" when nothing was read: then the reason stands above them
-   * and the list stays silent rather than say "none".
-   */
-  draw(answer) {
-    const places = answer.places || [];
-    const askers = answer.askers || [];
-    const taken = document.getElementById('taken');
-    taken.hidden = !answer.taken;
-    if (answer.taken) taken.textContent = say('names.taken', { time: Page.clock(answer.taken) });
-    const held = places.filter((place) => place.where !== 'nobody');
-    const lost = places.filter((place) => place.where === 'nobody');
-    const none = answer.missing ? [] : [Page.words(say('names.none'), 'quiet')];
-    document.getElementById('places').replaceChildren(
-      ...(held.length ? held.map((place) => NamesPage.place(place)) : none));
-    document.getElementById('lost-part').hidden = !lost.length;
-    document.getElementById('lost').replaceChildren(...lost.map((place) => NamesPage.place(place)));
-    document.getElementById('askers-part').hidden = !askers.length;
-    document.getElementById('askers').replaceChildren(...askers.map((asker) => NamesPage.asker(asker)));
+  nodes(face) {
+    return new NameBoards(this).nodes(face);
+  }
+}
+
+/** The boards, as one answer of the server fills them. */
+class NameBoards {
+  //: So many letters fit a notice in two lines; a longer note gets the width of two notices.
+  static SHORT = 46;
+
+  constructor({ answer, world, sprites }) {
+    Object.assign(this, { answer, world, sprites });
+    //: The names DSM opens a service by. Only these notices lead anywhere: behind the rest there may be no page at all.
+    this.served = new Set(world.gate.doors.map((door) => door.name));
+    //: What nearly every name ends with: said once at the top, and left off the notices.
+    this.tail = Scene.usual(answer.places.flatMap((place) => place.names.map((record) => record.name.replace(/^[^.]+/, ''))));
   }
 
-  /** One answer: who holds it, where it stands, and every name that gives it. */
-  static place(place) {
-    const box = document.createElement('div');
-    box.className = 'place';
-    const head = document.createElement('h3');
-    head.append(document.createTextNode(`${NamesPage.holder(place)} `),
-                Page.span(NamesPage.address(place), 'quiet'));
-    box.append(head, ...place.names.map((record) => NamesPage.record(record)));
-    return box;
+  nodes(face) {
+    const { places } = this.answer;
+    const [lost, held] = [places.filter((place) => place.where === 'nobody'), places.filter((place) => place.where !== 'nobody')];
+    const [many, single] = [held.filter((place) => place.names.length > 1), held.filter((place) => place.names.length === 1)];
+    const sides = [many.map((place) => this.board(place)), single.length ? [this.singles(single)] : []].filter((side) => side.length);
+    return [
+      Rows.speaker(face, this.lead()),
+      lost.length ? this.lost(lost) : '',
+      sides.length ? Rows.node('div', sides.length > 1 ? 'boards' : 'boards whole', ...sides.map((side) => Rows.node('div', 'side', ...side))) : '',
+      this.askers(),
+    ];
+  }
+
+  /** How many names there are and what the short ones end with; or why there are none: nothing was read, or the router holds none. */
+  lead() {
+    const names = this.answer.places.reduce((sum, place) => sum + place.names.length, 0);
+    if (!names) return this.answer.missing || say('names.none');
+    return [say('names.lead', { names: Count.of(names, 'name') }), this.tail && say('names.tail', { tail: this.tail })].filter(Boolean).join(' ');
+  }
+
+  // --- a board ------------------------------------------------------------------------------------
+  board(place) {
+    const usual = { ttl: Scene.usual(place.names.map((record) => record.ttl)), note: Scene.usual(place.names.map(NameBoards.pattern)) };
+    const same = [usual.ttl && say('names.ttl', { ttl: usual.ttl }), usual.note].filter(Boolean).join(' · ');
+    return Rows.node('section', 'board',
+      Rows.node('header', 'plate', this.face(place), Rows.node('h2', '', NameBoards.holder(place)), this.home(place)),
+      Rows.node('div', 'notices', ...place.names.map((record) => this.notice(record, usual))),
+      same && Rows.words(say('names.mostly', { same }), 'same'));
+  }
+
+  /** Whoever answers to one name only shares a board with the others like that: each has a notice, and is named on it. */
+  singles(places) {
+    return Rows.node('section', 'board', Rows.node('header', 'plate', Rows.node('h2', '', say('names.singles'))),
+      Rows.node('div', 'notices held', ...places.map((place) => {
+        const notice = this.notice(place.names[0], {});
+        notice.append(Rows.node('span', 'whose', this.face(place), Rows.node('span', '', NameBoards.holder(place)), this.home(place)));
+        return notice;
+      })));
+  }
+
+  /** The names that lead to nobody, and why that may be: a device switched off, or one that is gone and left its name behind. */
+  lost(places) {
+    return Rows.node('section', 'boards lost', Rows.node('div', '', Rows.node('h2', 'bad', say('names.lost')), Rows.words(say('names.lost.hint'), 'quiet')),
+      ...places.map((place) => this.board(place)));
   }
 
   /**
@@ -73,35 +94,74 @@ class NamesPage extends Page {
     return (holders[place.where] || (() => place.where))();
   }
 
-  /** The answer itself, and the network it stands in. An address in none of them says so. */
-  static address(place) {
-    if (place.where === 'beyond') return place.to;
-    return `${place.to} · ${place.segment || say('names.outside')}`;
+  /** A device has its picture from the map, the router his own; an answer outside is an arrow out, and nobody is a mark to look into. */
+  face(place) {
+    const faces = {
+      router: () => this.sprites.icon('router'),
+      device: () => this.sprites.icon((this.world.dweller(place.to) || { kind: '' }).kind),
+      beyond: () => Icon.of('away'),
+    };
+    return (faces[place.where] || (() => Icon.of('heed')))();
   }
 
-  /** One name, and what else the router says of it: anything unusual first, then its note. */
-  static record(record) {
-    const parts = [];
-    if (record.type !== 'A') parts.push(record.type);
-    if (record.pattern) parts.push(say('names.pattern'));
-    if (record.subdomains) parts.push(say('names.subdomains'));
-    if (record.disabled) parts.push(say('names.disabled'));
-    if (record.ttl) parts.push(say('names.ttl', { ttl: record.ttl }));
-    if (record.comment) parts.push(record.comment);
-    const line = Page.line(record.name, parts.join(' · '));
-    line.classList.toggle('off', record.disabled);
-    return line;
+  /** The answer itself, and the network it stands in, by its flag. An address in none of them says so. */
+  home(place) {
+    if (place.where === 'beyond') return Rows.node('span', 'yard', place.to);
+    return Rows.node('span', 'yard', Icon.pennant(this.world.colour(place.to)), `${place.to} · ${place.segment || say('names.outside')}`);
   }
 
-  /** Whom one network's devices ask for names, as its DHCP tells them. */
-  static asker(asker) {
-    const servers = asker.servers.join(', ');
-    let said;
-    if (asker.router === null) said = say('names.asker.unset');
-    else if (asker.router) said = say('names.asker.router', { servers });
-    else said = say('names.asker.elsewhere', { servers });
-    return Page.line(asker.segment || asker.network,
-                     asker.segment ? `${asker.network} · ${said}` : said);
+  // --- a notice -----------------------------------------------------------------------------------
+  /**
+   * One name, and what else the router says of it: whatever is unusual, then its note. What most of the board has is said under
+   * it, so a record that lacks it says that it does.
+   */
+  notice(record, usual) {
+    const own = (value, common, told, none) => (value === common ? '' : (value ? told() : common && say(none)));
+    const about = [record.type !== 'A' && record.type, record.pattern && say('names.pattern'), record.subdomains && say('names.subdomains'),
+                   record.disabled && say('names.disabled'), this.tail && !record.name.includes('.') && say('names.whole'),
+                   own(record.ttl, usual.ttl, () => say('names.ttl', { ttl: record.ttl }), 'names.no-ttl'),
+                   own(NameBoards.pattern(record), usual.note, () => record.comment.replace(`${record.name} -> `, '→ '), 'names.no-note'),
+    ].filter(Boolean).join(' · ');
+    const leads = this.served.has(record.name) && !record.disabled;
+    const notice = Rows.node(leads ? 'a' : 'div', record.disabled ? 'notice off' : 'notice', Rows.node('b', '', this.short(record.name)),
+                             about && Rows.node('small', '', about));
+    if (about.length > NameBoards.SHORT) notice.classList.add('wide');
+    notice.title = [record.name, record.comment].filter(Boolean).join('\n');
+    if (leads) notice.setAttribute('href', `https://${record.name}/`);
+    return notice;
+  }
+
+  /** A name without the tail they all have. */
+  short(name) {
+    return this.tail && name.endsWith(this.tail) && name.length > this.tail.length ? name.slice(0, -this.tail.length) : name;
+  }
+
+  /** A note without the name in it: with most of them it is then one and the same, word for word. */
+  static pattern(record) {
+    return record.comment.split(record.name).join('…');
+  }
+
+  // --- who asks ----------------------------------------------------------------------------------
+  /** Whose devices ask the router for names, by what their DHCP hands out. A network that is told to ask elsewhere stands apart. */
+  askers() {
+    const { askers } = this.answer;
+    if (!askers.length) return '';
+    const [ours, others] = [askers.filter((one) => one.router), askers.filter((one) => !one.router)];
+    const title = others.length ? (ours.length ? 'names.ask.some' : 'names.ask.none') : 'names.ask.all';
+    return Rows.node('section', 'askers', Rows.node('b', '', say(title)), ...ours.map((one) => this.asker(one)),
+      ...others.map((one) => Rows.node('span', 'bad', this.asker(one), ` ${NameBoards.told(one)}`)));
+  }
+
+  asker(one) {
+    const asker = Rows.node('span', 'yard', Icon.pennant(this.world.colour(one.network)), one.segment || one.network);
+    asker.title = `${one.network} · ${NameBoards.told(one)}`;
+    return asker;
+  }
+
+  /** Which DNS server a network's DHCP hands out, if any. */
+  static told({ router, servers }) {
+    if (router === null) return say('names.asker.unset');
+    return say(router ? 'names.asker.router' : 'names.asker.elsewhere', { servers: servers.join(', ') });
   }
 }
 

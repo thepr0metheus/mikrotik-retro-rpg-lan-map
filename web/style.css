@@ -1,10 +1,47 @@
-/* Retro RPG: warm paper, pixel edges, nothing extra. */
+/* Retro RPG: wood, parchment and pixel edges.
+
+   What the site is made of is painted by materials.js with the brushes of the map, and comes here by name: var(--art-...).
+   Under every painting lies a plain colour, so letters are read without it as well. tests/test_colours.py holds letters and
+   grounds to one another, by day and by night. */
 :root {
   --ink: #2d2417;
   --paper: #f6edd8;
   --board: #f3e6bf;
   --edge: #7a5230;
+  --line: #d9c390;
   --quiet: #6f6250;
+  /* What lies under the pointer, and what is picked. */
+  --lifted: #fff8e6;
+  --picked: #e8d9a8;
+  /* Open, open by halves, shut. */
+  --good: #3c6b22;
+  --half: #8f5307;
+  --bad: #a8301f;
+  /* Wood, the letters on it, and the outline of wooden things. */
+  --wood: #5f3f27;
+  --plank: #7e5431;
+  --gold: #ffd34d;
+  --pale: #f3e6bf;
+  --dark: #2a1a10;
+  /* Round the picture of a device. */
+  --rim: #8f7347;
+}
+
+/* By night the parchment and the paper turn dark; the island keeps its day. */
+:root[data-theme="dark"] {
+  --ink: #ece3cf;
+  --paper: #1e2531;
+  --board: #2a3242;
+  --edge: #6f5b3a;
+  --line: #434d5e;
+  --quiet: #b3aa94;
+  --lifted: #333d4d;
+  --picked: #3b4658;
+  --good: #9fce7c;
+  --half: #e8b45c;
+  --bad: #f28f7c;
+  --wood: #422f24;
+  --plank: #5c412d;
 }
 
 * { box-sizing: border-box; }
@@ -16,326 +53,547 @@ body {
   font: 15px/1.5 "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 
-h1 { font-size: 18px; margin: 0; }
-h2 { font-size: 15px; margin: 0 0 8px; }
+h1 { margin: 0; font-size: 18px; }
+h2 { margin: 0; font-size: 16px; }
 
+button, select, input, textarea { font: inherit; }
+button, select, textarea, input:not([type="checkbox"]), a.button {
+  border: 2px solid var(--edge);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+button, select, a.button { padding: 4px 12px; cursor: pointer; }
+textarea, input:not([type="checkbox"]) { padding: 4px 8px; }
+button:hover, select:hover, a.button:hover { background: var(--lifted); }
+button[disabled] { opacity: .5; cursor: default; }
+a.button { display: inline-block; text-decoration: none; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+
+.quiet { color: var(--quiet); }
+.bad { color: var(--bad); }
+/* Said aloud, not shown. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { display: block; flex: none; shape-rendering: crispEdges; image-rendering: pixelated; }
+/* Devices are drawn for the yard of a castle. By day a thin rim keeps a pale one — the plain house first of all — from melting into
+   the parchment; by night their dark parts would be lost, so the yard comes with them. */
+.kind { filter: drop-shadow(1px 0 var(--rim)) drop-shadow(-1px 0 var(--rim)) drop-shadow(0 1px var(--rim)) drop-shadow(0 -1px var(--rim)); }
+.portrait .kind, .plate .kind { filter: none; }
+:root[data-theme="dark"] .kind { filter: none; background: #b9a776; box-shadow: 0 0 0 1px #b9a776; }
+:root[data-theme="dark"] .portrait .kind, :root[data-theme="dark"] .plate .kind { background: none; box-shadow: none; }
+
+/* A line of trouble lies over the page, so that it is seen wherever the page is scrolled to. */
+.trouble {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 9;
+  max-width: min(640px, 90vw);
+  margin: 0;
+  padding: 8px 16px;
+  transform: translateX(-50%);
+  border: 2px solid #b5443a;
+  background: #fbe3df;
+  cursor: pointer;
+}
+:root[data-theme="dark"] .trouble { background: #4a2b2b; }
+
+/* --- the bar ------------------------------------------------------------------------------------ */
 .bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  border-bottom: 2px solid var(--edge);
-  background: var(--board);
   position: sticky;
   top: 0;
-  z-index: 2;
-}
-
-.row { display: flex; align-items: center; gap: 8px; }
-.label { color: var(--quiet); }
-.when { margin: 0 0 0 auto; color: var(--quiet); }
-
-button, select, a.button {
-  font: inherit;
-  padding: 4px 12px;
-  border: 2px solid var(--edge);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  cursor: pointer;
-}
-button:hover, select:hover, a.button:hover { background: #fff8e6; }
-/* The link to the text version looks like a button: in a row of buttons, that is its place. */
-a.button { text-decoration: none; display: inline-block; }
-button[disabled] { opacity: .5; cursor: default; }
-.chip.on { background: #e8d9a8; }
-
-.trouble {
-  margin: 0;
-  padding: 8px 16px;
-  background: #fbe3df;
-  border-bottom: 2px solid #b5443a;
-}
-
-/* The scroll is always beside: map on the left, reading on the right, journal below. */
-main {
-  padding: 12px 16px 24px;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 360px);
-  align-items: start;
-}
-.journal { grid-column: 1 / -1; }
-/* Services and networks: one list, read far more often than it is changed, so an entry is a
-   line until it is opened. */
-main.single { grid-template-columns: minmax(0, 1fr); max-width: 980px; }
-main.single section { margin-bottom: 8px; }
-#seek { font: inherit; padding: 4px 8px; border: 2px solid var(--edge); border-radius: 3px;
-        background: var(--paper); color: var(--ink); min-width: 180px; }
-#save.on { background: #fff8e6; box-shadow: 0 0 0 2px var(--edge) inset; }
-
-.entry {
-  margin-bottom: 4px;
-  background: var(--board);
-  border: 2px solid var(--edge);
-  border-radius: 3px;
-}
-.entry.mine { border-left-width: 8px; }
-.entry.blamed { border-color: #b5443a; }
-.entry .head {
+  z-index: 6;
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: stretch;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 16px;
+  border-bottom: 3px solid var(--dark);
+  background-color: var(--wood);
+  background-image: var(--art-wood);
+  background-size: 336px 56px;
+  color: var(--gold);
+}
+.tabs { display: flex; align-items: flex-end; gap: 4px; }
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px 0 8px;
+  border: 2px solid transparent;
+  border-bottom: 0;
+  color: inherit;
+  font-weight: bold;
+  text-decoration: none;
+  text-shadow: 0 2px 0 #1c1209;
+  white-space: nowrap;
+}
+.tab:hover { background: var(--dark); color: var(--gold); }
+.tab[aria-current] {
+  height: 50px;
+  margin-bottom: -3px;
+  border-color: var(--dark);
+  background-color: var(--board);
+  background-image: var(--art-sheet);
+  background-size: 192px;
+  color: var(--ink);
+  text-shadow: none;
+}
+.controls { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; }
+.bar button, .bar select, .bar .search input { height: 32px; padding: 0 8px; }
+/* When the bar is full, it is the search that gives way. */
+.search { position: relative; flex: 0 1 226px; min-width: 96px; }
+.search .icon { position: absolute; left: 6px; top: 4px; }
+.bar .search input { width: 100%; padding-left: 36px; }
+.time { display: flex; align-items: center; }
+.time select { border-right: 0; }
+/* A plate under the hour: on the bare wood the head of a nail would read as a full stop. */
+.when { margin: 0; padding: 4px 8px; background: var(--dark); color: var(--pale); font-size: 13px; white-space: nowrap; }
+.bar .time button, .bar #theme { display: grid; place-items: center; width: 36px; padding: 0; }
+/* Looking back: an old snapshot is seen to be one at once. */
+.back #shelf { background: var(--gold); color: var(--dark); }
+.back .when { color: var(--gold); font-weight: bold; }
+
+/* --- rows ---------------------------------------------------------------------------------------- */
+.fact {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
   width: 100%;
-  text-align: left;
+  min-height: 34px;
+  padding: 3px 8px;
   border: 0;
   background: none;
-  border-radius: 0;
-  padding: 6px 10px;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
 }
-.entry .head:hover { background: #fff8e6; }
-.entry .name { flex: 0 0 auto; font-weight: bold; }
-.entry .what { flex: 1 1 auto; color: var(--quiet); overflow: hidden; text-overflow: ellipsis;
-               white-space: nowrap; }
-.entry .work { flex: 0 0 auto; color: var(--quiet); }
-.entry .mark { flex: 0 0 auto; color: var(--quiet); }
-.entry .body { display: none; gap: 10px; flex-wrap: wrap; align-items: end; padding: 0 10px 8px; }
-.entry.open .body { display: flex; }
-.entry .part { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; }
-.entry .part input { font: inherit; padding: 4px 6px; border: 2px solid var(--edge);
-                     border-radius: 3px; background: var(--paper); color: var(--ink); }
-.entry .part:first-child { flex: 0 1 180px; }
-/* The addresses nobody could name do not open: there is nothing in them to edit. */
-.entry.flat { display: flex; align-items: center; gap: 10px; padding: 6px 10px; }
-.entry.flat .name { word-break: break-all; }
-.entry.flat .work { margin-left: auto; }
-/* Names: a group per answer the router gives. A name's note can run long, so it wraps beside
-   the name instead of pushing the line wider than the page. */
-.place { margin-bottom: 12px; }
-.place h3 { margin: 10px 0 4px; font-size: 15px; }
-.place .entry.flat { flex-wrap: wrap; align-items: baseline; }
-.place .entry.flat .work { flex: 1 1 260px; margin-left: 0; }
-.entry.off { opacity: .6; }
-.scroll { max-height: calc(100vh - 220px); overflow: auto; }
-.field { position: relative; }
+button.fact:hover, a.fact:hover, summary.fact:hover { background: var(--lifted); }
+.fact.bare { grid-template-columns: minmax(0, 1fr) auto; }
+.fact.off { opacity: .62; }
+.fact + .fact, .fact + details, details + .fact, details.opens + details.opens { border-top: 1px solid var(--line); }
+.fact .pic { display: grid; place-items: center; }
+.fact .what { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.fact .what b { font-weight: normal; }
+.fact.thing .what { white-space: pre-line; }
+.fact.rule .what, .fact.rule small, .path { display: block; }
+.fact small, .seat small { font-size: 12px; color: var(--quiet); }
+.fact .how { color: var(--quiet); text-align: right; white-space: pre-line; }
+.fact .how.good { color: var(--good); }
+.fact .how.half { color: var(--half); }
+.fact .how.bad { color: var(--bad); }
+.fact .mini { min-width: 30px; height: 28px; padding: 0 6px; font-size: 13px; }
+details.opens > .fact { grid-template-columns: 24px minmax(0, 1fr) auto 12px; }
+details.opens > .fact.bare { grid-template-columns: minmax(0, 1fr) auto 12px; }
+details.opens > .fact::after { content: '▸'; color: var(--quiet); }
+details.opens[open] > .fact::after { content: '▾'; }
+.inside { padding: 0 8px 8px 42px; }
+details.opens > .bare + .inside { padding-left: 8px; }
+/* The lines for the router, to be read before they are run: a click takes them all, for whoever copies them by hand. */
+.command { margin: 5px 0 3px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 
-.map {
-  width: 100%;
-  height: auto;
-  /* The island fits whole: a map is not for scrolling, it is for seeing. */
-  max-height: calc(100vh - 220px);
-  min-height: 320px;
-  display: block;
-  border: 3px solid var(--edge);
-  border-radius: 4px;
-  background: #2f6fbf;
-  touch-action: none;
+.part { margin-top: 18px; }
+.part h3, .shelf-of h3, .panel h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; }
+.part h3 { padding: 0 8px 4px; border-bottom: 2px solid var(--edge); }
+.many { font-weight: normal; color: var(--quiet); }
+.folded > summary h3::after { content: '▸'; margin-left: auto; color: var(--quiet); }
+.folded[open] > summary h3::after { content: '▾'; }
+
+.but, .plain { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.but li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 0 8px; align-items: start; margin: 4px 0; }
+.but li .lamp { margin-top: 4px; }
+.but li .but { grid-column: 2; }
+/* "for iPad 8:" is a heading over exceptions, not one of them: it has no lamp. */
+.but li.theirs { display: block; }
+.plain li { padding: 5px 0; overflow-wrap: anywhere; }
+.plain li + li { border-top: 1px solid var(--line); }
+.part > .plain { padding: 0 8px; }
+
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; background: #b5443a; color: #ffffff; font-size: 12px; font-weight: bold; }
+.badge[hidden] { display: none; }
+
+/* --- a portrait and what is said ----------------------------------------------------------------- */
+.portrait {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: content-box;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border: 6px solid;
+  border-image: var(--art-rim) 12 / 6px;
+  background: var(--tone, #a19da5);
 }
+.speaker { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 10px; }
+.speech { position: relative; flex: 1; margin: 6px 0 0; padding: 8px 12px; border: 2px solid var(--edge); background: var(--paper); }
+.speech::before { content: ''; position: absolute; left: -14px; top: 16px; width: 14px; height: 18px; background-image: var(--art-tail); background-size: 14px 18px; }
+
+/* --- a leaf: a portrait, a name and parts --------------------------------------------------------- */
+.leaf .head { position: relative; display: flex; align-items: flex-start; gap: 14px; }
+.who { flex: 1; min-width: 0; }
+.who h2 { min-height: 28px; margin-bottom: 4px; padding: 3px 34px 0 0; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.leaf .who p { margin: 2px 0; font-size: 13px; overflow-wrap: anywhere; }
+.seat { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.seat small { flex: 1 0 100%; }
+/* A lamp and one long line: the line folds beside its lamp, not under it. */
+.seat.single { flex-wrap: nowrap; }
+.seat.single .lamp { flex: none; }
+.yard { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.leaf .shut { position: absolute; right: 0; top: 0; width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; }
+.deeds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.deeds button, .deeds a.button, .part > a.button { padding: 3px 10px; font-size: 13px; }
+.part > a.button { margin: 8px 8px 0; }
+.leaf > p, .doors > p { margin: 6px 8px; }
+.doors > p { font-size: 13px; }
+.part > p { margin: 6px 8px; font-size: 13px; }
+.folk .fact { min-height: 32px; padding-block: 2px; }
+
+/* What is written down and picked for a device. */
+.naming { display: flex; gap: 6px; margin-top: 8px; }
+.naming input { flex: 1; min-width: 0; }
+.kinds, .tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.kinds button, .tools button, .doors button { padding: 3px 8px; font-size: 13px; }
+.kinds button { display: inline-flex; align-items: center; gap: 6px; }
+.kinds button.on, .tools button.on { background: var(--picked); }
+.folded > .naming, .folded > .kinds, .folded > .tools { padding: 0 8px; }
+.doors button { margin: 2px 8px 0; }
+.watchers { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px; padding: 0 8px; font-size: 13px; }
+.watchers label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.watchers button { align-self: flex-start; }
+/* What a line of access is for, after it. The pen that writes it stays small, and its field takes the width of the line. */
+.note .pen { padding: 0 4px; border: 0; background: none; color: var(--quiet); font-size: 13px; }
+.note .pen:hover { background: none; color: var(--ink); }
+.note .naming { margin: 4px 0; }
+
+/* --- the map: a page of one screen, and the map has all of it but the book ------------------------ */
+[data-page="main"] body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+[data-page="main"] main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) clamp(330px, 27vw, 420px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
+  padding: 12px 16px;
+}
+.ground, .pages, .panel, .board, .pane { border: 14px solid; border-image: var(--art-frame) 48 / 24px; background-clip: padding-box; }
+/* The map's sheet has the shape of the island (--island, set by map.js), and round it is the same sea: no empty margins. */
+.ground { display: grid; place-items: center; container-type: size; min-width: 0; min-height: 0; background-color: #2f6fbf; }
+.field { position: relative; width: min(100cqw, 100cqh * var(--island, 1.395)); }
+.map { display: block; width: 100%; height: auto; aspect-ratio: var(--island, 1.395); touch-action: none; }
 .map.held { cursor: grabbing; }
-
+.zoom { position: absolute; left: 12px; bottom: 12px; z-index: 2; display: flex; }
+.zoom button { min-width: 34px; height: 30px; padding: 0 6px; font-size: 13px; }
+.zoom button + button { border-left: 0; }
 .hint {
   position: absolute;
+  z-index: 3;
   max-width: 340px;
   padding: 6px 8px;
-  background: var(--board);
   border: 2px solid var(--edge);
-  border-radius: 4px;
-  pointer-events: none;
+  background: var(--board);
   font-size: 13px;
   white-space: pre-line;
-  z-index: 3;
+  pointer-events: none;
 }
 
-.scroll, .journal {
-  background: var(--board);
-  border: 2px solid var(--edge);
-  border-radius: 4px;
-  padding: 12px;
-}
-
-.scroll ul { margin: 4px 0; padding-left: 18px; }
-.scroll li { margin: 2px 0; }
-.quiet { color: var(--quiet); }
-
-.journal { display: grid; gap: 8px; }
-.chips, .notes { list-style: none; margin: 0; padding: 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips li {
-  border: 2px solid var(--edge);
-  border-radius: 4px;
-  padding: 4px 10px;
-  background: var(--paper);
-  cursor: pointer;
-}
-.notes li { color: var(--quiet); font-size: 13px; margin: 2px 0; }
-
-/* Cursors and layers by class: the page writes no styles into the markup, bar the hint's place. */
-.held { cursor: grab; }
-/* A castle's yard is clicked for its scroll; only its name board is held and moved. */
-.castle { cursor: pointer; }
-.castle .held { cursor: grab; }
-.lane { cursor: pointer; }
-.house { cursor: pointer; }
-/* The notice board, the signpost, the crates, the book and the robot: ways from the map into a
-   page of its own. */
-.way-in { cursor: pointer; }
-.way-in:hover { filter: brightness(1.15); }
-/* One device stands in every subnet it lives in. Point at it in one yard and it lights up in
-   all of them: without that, two identical houses read as two devices. */
-.house.lit { filter: drop-shadow(0 0 3px #ffd34d) drop-shadow(0 0 6px #ffd34d); }
-.gone { display: none; }
-
-/* Picking a picture for a host: the icon and the name in one button. */
-.kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.kinds button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 13px; }
-.kinds button.on { background: #e8d9a8; }
-
-.naming { display: flex; gap: 6px; margin-top: 6px; }
-.naming input {
-  font: inherit;
-  padding: 3px 8px;
-  border: 2px solid var(--edge);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  min-width: 220px;
-}
-
-.watchers { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.watchers p { width: 100%; margin: 0; }
-.watchers label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
-
-.cart { cursor: help; }
-/* While one cart is held, the others roll past the cursor without noticing it: they neither
-   stop nor steal the caption, and one standing over another no longer takes its place. */
-#map.watching .cart { pointer-events: none; }
-#map.watching .cart.watched { pointer-events: all; }
-
-/* The right-click menu: "do this to that", without leaving the map. */
-.menu {
-  position: absolute;
-  z-index: 5;
-  min-width: 232px;
-  max-width: 280px;
-  padding: 6px;
-  background: var(--board);
-  border: 2px solid var(--edge);
-  border-radius: 4px;
-}
+/* The menu of the right button: "do this to that", without leaving the map. */
+.menu { position: absolute; z-index: 5; min-width: 232px; max-width: 280px; padding: 6px; border: 2px solid var(--edge); background: var(--board); }
 .menu .head { margin: 0 0 6px; padding: 0 6px; color: var(--quiet); }
-.menu > button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 4px 6px;
-  border: none;
-  border-radius: 4px;
-  background: none;
-}
-.menu > button:hover { background: #e8d9a8; }
-.menu > button.on { background: #e8d9a8; }
-.menu hr { border: none; border-top: 2px solid var(--edge); opacity: .35; margin: 5px 2px; }
+.menu > button { display: block; width: 100%; padding: 4px 6px; border: 0; background: none; text-align: left; }
+.menu > button:hover, .menu > button.on { background: var(--picked); }
+.menu hr { margin: 5px 2px; border: 0; border-top: 2px solid var(--edge); opacity: .35; }
 .menu .nest { margin: 4px 0 6px 8px; }
 .menu .naming { margin: 2px 0 6px; }
-.menu .naming input { min-width: 0; flex: 1; }
 
-/* The banner about what is new since the last snapshot. */
-.news {
-  margin: 0;
-  padding: 8px 16px;
-  background: #e9f1d9;
-  border-bottom: 2px solid #639922;
-  cursor: pointer;
-}
-
-#seek {
-  font: inherit;
-  padding: 3px 8px;
-  border: 2px solid var(--edge);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  min-width: 180px;
-}
-
-/* Looking back: a map on an old snapshot shows it at once. */
-body.back .map { border-color: #8a6a2a; }
-body.back .bar { background: #efe0bd; }
-
-/* Dark theme: the paper turns to night, the picture on the map stays the same. */
-:root[data-theme="dark"] {
-  --ink: #ece3cf;
-  --paper: #1e2531;
-  --board: #2a3242;
-  --edge: #6f5b3a;
-  --quiet: #a49a86;
-}
-:root[data-theme="dark"] .menu > button:hover,
-:root[data-theme="dark"] .menu > button.on,
-:root[data-theme="dark"] .chip.on { background: #3b4658; }
-:root[data-theme="dark"] .news { background: #2b3a2a; border-bottom-color: #639922; }
-:root[data-theme="dark"] .trouble { background: #4a2b2b; }
-:root[data-theme="dark"] button:hover, :root[data-theme="dark"] select:hover { background: #333d4d; }
-
-/* A phone: the bar in a column, the map full width, the scroll below it. */
-@media (max-width: 760px) {
-  .map { max-height: calc(100vh - 260px); }
-  .bar { gap: 8px 10px; padding: 8px 10px; }
-  .when { margin-left: 0; width: 100%; }
-  main { padding: 8px 10px 16px; }
-  main { grid-template-columns: minmax(0, 1fr); }
-  .scroll { max-height: none; }
-  #seek { min-width: 120px; }
-  .menu { max-width: 220px; }
-}
-
+/* Cursors and layers on the map go by class: the page writes no styles into the drawing. */
+.map .held { cursor: grab; }
+.lane, .house, .way-in { cursor: pointer; }
+/* A castle's yard is clicked for its details; only its name board is held and moved. */
+.castle { cursor: pointer; }
+.castle .held { cursor: grab; }
+.way-in:hover { filter: brightness(1.15); }
 .grip { cursor: nwse-resize; }
-
-/* Everything about a house is in the scroll: buttons in one row under the description. */
-.tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.tools button { padding: 3px 8px; font-size: 13px; }
-.tools button.on { background: #e8d9a8; }
-
-/* Doors reach the scroll after the rest: let the room for them be visible at once. */
-.doors { margin: 4px 0 8px; }
-.doors button { padding: 3px 8px; font-size: 13px; }
-
-/* Signs, flags and moss are captions, not things: the mouse passes through to the house. */
+.gone { display: none; }
+/* One device stands in every subnet it lives in. Point at it in one yard and it lights up in all of them: without that, two
+   identical houses read as two devices. */
+.house.lit { filter: drop-shadow(0 0 3px #ffd34d) drop-shadow(0 0 6px #ffd34d); }
+.cart { cursor: help; }
+/* While one cart is held, the others roll past the cursor without noticing it: they neither stop nor steal the caption, and
+   one standing over another no longer takes its place. */
+#map.watching .cart { pointer-events: none; }
+#map.watching .cart.watched { pointer-events: all; }
+/* Signs, flags and moss are captions, not things: the mouse passes through to the house. A sign by a road steps aside when
+   one looks behind it. The page decides which one is under the pointer; here it only fades, so that a sign does not blink
+   out from under a moving cursor. */
 .notes { pointer-events: none; }
-
-/* A sign by a road steps aside when you look behind it. The page decides which one is under
-   the pointer; here it only fades, so a sign does not blink out from under a moving cursor. */
 .notes .sign { transition: opacity 120ms ease; }
 .notes .sign.away { opacity: 0; }
 
-/* The page of cards: a line per field the server names, the long ones across the whole form. */
-main.single .row { flex-wrap: wrap; }
-#device { flex: 1 1 260px; min-width: 0; max-width: 100%; }
-.card { margin: 10px 0; padding: 10px; background: var(--board); border: 2px solid var(--edge);
-        border-radius: 3px; }
-.card .lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-               gap: 8px 14px; margin-bottom: 10px; }
-.card .line { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.card .line.wide { grid-column: 1 / -1; }
-.card input, .card textarea, .card select { font: inherit; padding: 4px 6px; border: 2px solid var(--edge);
-                                            border-radius: 3px; background: var(--paper); color: var(--ink); }
-.card .disk { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
-.card .disk .size { width: 120px; }
-.card .disk .type { flex: 1 1 160px; min-width: 0; }
-.card .line > button { align-self: flex-start; }
-#cards h3 a { color: inherit; }
+/* --- the book -------------------------------------------------------------------------------------- */
+.book { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+.bookmarks { position: relative; z-index: 1; display: flex; gap: 6px; margin-bottom: -4px; padding: 0 26px; }
+.bookmark { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 2px solid var(--dark); border-bottom: 0; background: #7a5230; color: #f3e6bf; font-weight: bold; }
+.bookmark:hover { background: #855a36; color: #f3e6bf; }
+.bookmark[aria-current] { background: var(--board); color: var(--ink); }
+.pages, .panel, .pane { background-color: var(--board); background-image: var(--art-sheet); background-size: 192px; }
+.pages { min-height: 0; }
+.pages .leaf { height: 100%; overflow: auto; padding: 14px 12px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 
-/* A mark in the scroll: what a line is at a glance, named under the pointer. */
-#scroll .mark { cursor: help; }
-/* Lines of access start with their own arrow: no bullet before it. */
-.scroll ul.reach { list-style: none; padding-left: 0; }
-/* A line's exceptions stand under it: the word past its arrow, each exception a step further in. */
-.scroll ul.reach ul.under { list-style: none; margin: 2px 0; padding-left: 1.6em; }
-.scroll ul.reach ul.under ul.under { padding-left: 1.1em; }
-/* What a line is for, after it; the pen that writes it stays small, and its field takes the
-   line's width rather than its own. */
-.scroll .note .pen { padding: 0 4px; border: none; background: none; color: var(--quiet); font-size: 13px; }
-.scroll .note .pen:hover { background: none; color: var(--ink); }
-.scroll .note .naming { margin: 4px 0; }
-.scroll .note .naming input { flex: 1; min-width: 0; }
+/* --- a page around the map: somebody tells what is here, and under them is what there is ------------ */
+.scene { max-width: 1480px; margin: 0 auto; padding: 16px 16px 32px; }
+.scene .speaker { align-items: center; margin-bottom: 16px; }
+.scene .speech { flex: 0 1 auto; max-width: 860px; margin: 0; padding: 12px 16px; }
+.scene .speech::before { top: 50%; margin-top: -9px; }
+.foot { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 18px 0 0; font-size: 13px; }
+.foot a { color: inherit; }
+.lead { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.shelf-of { margin-top: 22px; }
+.shelf-of h3, .panel h3 { margin-bottom: 10px; font-size: 15px; }
+
+/* Names: a board for everyone who answers to several of them, and a notice on it for each. */
+.boards { display: grid; grid-template-columns: minmax(0, 1fr) 326px; gap: 14px; align-items: start; }
+.boards.whole { grid-template-columns: minmax(0, 1fr); }
+/* Names that lead to nobody: said across the whole page, and the boards under it as many in a row as fit. */
+.boards.lost { grid-template-columns: repeat(auto-fill, minmax(min(100%, 326px), 1fr)); margin-bottom: 18px; }
+.boards.lost > div:first-child { grid-column: 1 / -1; max-width: 96ch; }
+.side { display: grid; gap: 14px; }
+.board { display: flex; flex-direction: column; padding: 12px 14px 14px; background-color: var(--plank); background-image: var(--art-boards); background-size: 336px 112px; color: var(--gold); }
+.plate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 12px; text-shadow: 0 2px 0 #1c1209; }
+.plate .yard { font-size: 13px; color: var(--pale); }
+.notices { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 10px; }
+.notice {
+  position: relative;
+  display: block;
+  padding: 11px 10px 7px;
+  border: 2px solid var(--dark);
+  background-color: var(--board);
+  background-image: var(--art-sheet);
+  background-size: 192px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+/* A pin of four pixels, as on the board that stands on the map. */
+.notice::before { content: ''; position: absolute; left: calc(50% - 4px); top: -5px; width: 8px; height: 8px; border: 0; background-image: linear-gradient(#c8402f, #c8402f); box-shadow: 0 0 0 2px var(--dark), inset 2px 2px 0 #ee8a78; }
+a.notice:hover { background: var(--lifted); }
+.notice b { font-weight: normal; }
+a.notice b { font-weight: bold; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.notice small { display: block; font-size: 12px; line-height: 1.35; color: var(--quiet); }
+/* A long note is seen whole: its notice has the width of two, on a board where two stand side by side. */
+.boards:not(.lost) .notices:not(.held) > .wide { grid-column: span 2; }
+.notice.off { opacity: .6; }
+.whose { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 2px 8px; margin-top: 6px; font-size: 13px; line-height: 1.4; }
+.whose .yard { grid-column: 1 / -1; font-size: 12px; color: var(--quiet); white-space: normal; }
+.same { margin: 12px 0 0; font-size: 12px; color: var(--pale); text-shadow: 0 1px 0 #1c1209; }
+.askers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 18px; }
+
+/* Services: a post with an arrow for each, the longer the more connections (--share of the busiest). */
+.journeys { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.journeys.whole { grid-template-columns: minmax(0, 1fr); }
+.journeys.whole > .panel { max-width: 640px; }
+.post { position: relative; list-style: none; margin: 0; padding: 10px 0 10px 28px; }
+.post::before {
+  content: '';
+  position: absolute;
+  left: 34px;
+  top: 0;
+  bottom: -10px;
+  width: 16px;
+  background-image: linear-gradient(90deg, #2a1a10 2px, #8d6440 2px 4px, #6d4a2e 4px 12px, #53351d 12px 14px, #2a1a10 14px);
+}
+.post li { position: relative; display: flex; align-items: center; gap: 14px; min-height: 37px; }
+.arrow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: calc(252px + 160px * var(--share));
+  height: 32px;
+  padding: 0 24px 0 14px;
+  background-color: var(--plank);
+  background-image: var(--art-plank);
+  background-size: 336px 32px;
+  color: var(--gold);
+  font-weight: bold;
+  text-shadow: 0 2px 0 #1c1209;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, calc(100% - 16px) 4px, calc(100% - 12px) 4px, calc(100% - 12px) 8px, calc(100% - 6px) 8px,
+                     calc(100% - 6px) 12px, 100% 12px, 100% 20px, calc(100% - 6px) 20px, calc(100% - 6px) 24px, calc(100% - 12px) 24px,
+                     calc(100% - 12px) 28px, calc(100% - 16px) 28px, calc(100% - 16px) 100%, 0 100%);
+}
+.arrow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.beside { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-width: 0; padding: 4px 0; }
+.beside small { font-size: 12px; color: var(--quiet); }
+.visitors { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.visitor { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.visitor b { color: var(--quiet); }
+.panel { padding: 14px; }
+.panel p { margin: 0 0 8px; font-size: 13px; }
+.panel .fact { align-items: start; padding-inline: 0; }
+
+/* Hardware: a sheet for each machine, as a hero has one. */
+.heroes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  padding: 10px;
+  background-color: var(--board);
+  background-image: var(--art-sheet);
+  background-size: 192px;
+  text-align: left;
+}
+.hero .portrait { width: 60px; height: 60px; }
+.hero .who { display: flex; flex-direction: column; gap: 3px; }
+.hero .homes { display: flex; flex-wrap: wrap; gap: 0 14px; margin-bottom: 4px; }
+.hero small { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--quiet); overflow-wrap: anywhere; }
+.hero .force { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; line-height: 1.3; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 6px; font-size: 13px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 16px 0 0; }
+.fact-of { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; padding: 6px 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.fact-of.wide { grid-column: 1 / -1; }
+.fact-of dt { color: var(--quiet); }
+.fact-of dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+/* The day a line of a card was written: quieter than the line itself, the whole stamp under the pointer. */
+.day { font-size: 11px; color: var(--quiet); cursor: help; }
+
+/* A window over a page: one leaf, whole. */
+.pane { width: min(780px, 94vw); max-height: 88vh; padding: 0; overflow: auto; color: var(--ink); }
+.pane::backdrop { background-image: linear-gradient(#120d0acc, #120d0acc); }
+.pane .leaf { padding: 16px; }
+
+/* A card being written: a line for each field the server names, the long ones across the whole form. */
+.form { margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--edge); }
+.form .lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 14px; margin-bottom: 10px; }
+.form .line { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.form .line.wide { grid-column: 1 / -1; }
+.form .line > button { align-self: flex-start; }
+.form .label { color: var(--quiet); }
+.form .item { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.form .item .number { width: 120px; }
+.form .item .text { flex: 1 1 160px; min-width: 0; }
+.form .keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Every card in one table. It scrolls in a window of its own, no taller than the screen under the bar: the headings stay on
+   top of it and the devices on its left however far it is scrolled. A sticky cell keeps no borders of a collapsed table,
+   hence separate ones. */
+.sheet-box { overflow: auto; max-height: calc(100vh - 190px); border: 2px solid var(--edge); background: var(--board); }
+.sheet { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 1.35; }
+.sheet th, .sheet td { padding: 3px 8px; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top; }
+.sheet td { white-space: pre-line; }
+.sheet .day { display: block; }
+.sheet thead th { position: sticky; top: 0; z-index: 2; min-width: 64px; border-bottom-width: 2px; background: var(--board); vertical-align: bottom; }
+.sheet thead th:first-child { left: 0; z-index: 3; }
+.sheet tbody th { position: sticky; left: 0; z-index: 1; background: var(--board); white-space: nowrap; }
+.sheet tbody th .quiet { display: block; font-weight: normal; font-size: 12px; }
+/* Long words wrap within a column, numbers never do; notes get room to stay a few lines. */
+.sheet td.text { min-width: 200px; max-width: 320px; white-space: normal; }
+.sheet td.count, .sheet td.number { text-align: right; white-space: nowrap; }
+.sheet td.rows { min-width: 230px; }
+.sheet td.long { min-width: 520px; }
+.sheet tbody tr { cursor: pointer; }
+.sheet tbody tr:hover > * { background: var(--lifted); }
+.sheet tbody tr.bare > th { color: var(--quiet); font-weight: normal; }
+
+/* Docker: a quay, and every project a container on it (--paint is its wall). */
+.crates { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 10px; }
+.crate { height: 64px; padding: 6px 12px; border: 2px solid #1c1209; background-image: var(--paint); background-size: 12px 64px; text-align: left; }
+.crate:hover { filter: brightness(1.12); }
+.tag { display: flex; flex-direction: column; justify-content: center; height: 100%; padding: 0 8px; border: 2px solid #1c1209; background: var(--board); line-height: 1.3; }
+.tag b, .tag small { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tag b { font-size: 14px; }
+.tag small { justify-content: space-between; font-size: 12px; color: var(--quiet); }
+/* What does not fit ends in dots, and the whole of it is under the pointer. */
+.tag span { overflow: hidden; text-overflow: ellipsis; }
+.tag span + span { flex: none; }
+.crate.stopped, .crate.not-started { opacity: .8; }
+/* No containers, no walls: only a place on the quay. */
+.crate.not-started { height: 50px; border-style: dashed; border-color: var(--edge); background: none; }
+.crate.not-started .tag { border: 0; background: none; }
+.quay::after { content: ''; display: block; height: 16px; margin-top: 6px; background-image: var(--art-waves); background-size: 32px 16px; }
+
+/* --- a narrower window: first the search gets shorter, then the ways keep only their pictures ------- */
+@media (max-width: 1340px) {
+  .search { flex-basis: 150px; }
+  .tab { padding: 0 9px 0 6px; }
+}
+@media (max-width: 1240px) {
+  [data-page="main"] .tab:not([aria-current]) span { display: none; }
+}
+@media (max-width: 1100px) {
+  /* The pages around the map have no search and no shelf in the bar, so there the ways keep their names longer. */
+  .tabs { gap: 0; }
+  .tab { padding: 0 5px 0 3px; }
+  .journeys, .boards:not(.lost) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1020px) {
+  .tab:not([aria-current]) span { display: none; }
+}
+@media (max-width: 960px) {
+  .bar { gap: 8px; padding: 0 8px; }
+  .tab[aria-current] span { display: none; }
+  /* The search gets what the others leave. */
+  .controls { flex: 1 1 0; justify-content: flex-end; }
+  .search { flex: 1 1 0; min-width: 0; max-width: 214px; }
+}
+
+/* --- a phone: one long ribbon, the map on top -------------------------------------------------------- */
+@media (max-width: 760px) {
+  .bar { position: static; flex-wrap: wrap; gap: 0 6px; padding: 4px 8px 8px; }
+  .tabs { order: 1; flex: 1 1 0; min-width: 0; gap: 2px; }
+  .tab { flex: 1 1 0; justify-content: center; min-width: 0; padding: 0; }
+  .controls { display: contents; }
+  .speak { order: 2; align-self: center; }
+  /* A new line: the ways and the language above, the rest under them. */
+  .bar::after { content: ''; order: 3; flex: 1 0 100%; height: 6px; }
+  .search { order: 4; max-width: none; }
+  .bar .search input, .time select { font-size: 13px; }
+  .time { order: 5; }
+  .bar #theme { order: 6; }
+  /* The ways have no names here, so a page says its own. */
+  html:not([data-page="main"]) .bar h1 { position: static; order: 4; flex: 1 1 0; align-self: center; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 16px; line-height: 1.2; white-space: normal; }
+  html:not([data-page="main"]) .when { order: 5; align-self: center; font-size: 12px; }
+
+  [data-page="main"] body { display: block; height: auto; overflow: visible; }
+  /* The frame takes its share of the width, so the map and the book need no margins. */
+  [data-page="main"] main { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 8px 0 24px; }
+  .ground { flex: none; height: calc((100vw - 28px) / var(--island, 1.395) + 28px); margin-bottom: 40px; }
+  /* The map is small here: the buttons stand under it, not on it. */
+  .zoom { left: auto; right: 0; bottom: -56px; }
+  .zoom button { min-width: 44px; height: 36px; }
+  .menu { max-width: 220px; }
+  .fact { min-height: 42px; }
+  .bookmarks { padding: 0 14px; }
+  .pages .leaf { height: auto; overflow: visible; padding: 8px 4px; }
+  .portrait { width: 60px; height: 60px; }
+
+  .scene { padding: 12px 8px 24px; }
+  .scene .speaker { gap: 14px; }
+  .scene .speech { flex: 1 1 0; padding: 8px 10px; font-size: 14px; }
+  .lead { flex-direction: column; align-items: stretch; gap: 0; }
+  .lead > button { align-self: flex-end; }
+  .board, .panel { padding: 8px; }
+  .notices { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .boards:not(.lost) .notices:not(.held) > .wide { grid-column: 1 / -1; }
+  .notices.held { grid-template-columns: minmax(0, 1fr); }
+  .post { padding-left: 0; }
+  .post::before { left: 8px; }
+  .post li { display: block; padding-bottom: 6px; }
+  .arrow { width: calc(252px + 110px * var(--share)); }
+  .beside { padding-left: 34px; }
+  .crates, .heroes { grid-template-columns: minmax(0, 1fr); }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .fact-of { grid-template-columns: 110px minmax(0, 1fr); }
+  .pane { width: 100vw; max-width: none; max-height: 92dvh; margin-bottom: 0; }
+  /* A container and how it is doing: side by side they squeeze each other. */
+  .pane .fact.rule { grid-template-columns: 24px minmax(0, 1fr); align-items: start; }
+  .pane .fact.rule .pic { padding-top: 5px; }
+  .pane .fact.rule .how { grid-column: 2; font-size: 13px; text-align: left; }
+}

@@ -1,21 +1,31 @@
 'use strict';
 
 /*
- * What every page of the map shares: a viewer's habits, the language picker, the line of
- * trouble, and the plain lines the lists are made of.
+ * What every page of the map shares: its dress, a viewer's habits, the language picker and the line of trouble.
  *
- * The map and the page of services each kept a copy of these, and copies drift; a third page
- * was one copy too many. So they live here once, and each page is a Page. A page supplies
- * `load()`; the map, which has far more to wire up, supplies its own `start()` as well.
+ * The map is a Page with a start of its own, for it has far more to wire up; the pages around it are Scenes (scene.js).
  */
 
 class Page {
-  /** Wiring shared by the plain pages: the theme, the language, then the answer itself. */
-  async start() {
+  /** What a page puts on before anything is asked: the theme, the wood and the parchment, the bar and its ways. */
+  dress() {
     this.theme();
+    Material.dress();
+    Bar.dress();
     document.getElementById('theme').addEventListener('click', () => this.flip());
-    await this.languages();
-    await this.load();
+    // A click that ends a selection puts nothing away: what could not be copied is being taken by hand.
+    document.getElementById('trouble').addEventListener('click', () => { if (window.getSelection().isCollapsed) this.warn(''); });
+  }
+
+  /** The devices' own pictures. There is no page to draw without them, and it says so. */
+  async pictures() {
+    try {
+      this.sprites = await Sheet.load();
+    } catch (err) {
+      this.warn(say('sprites.failed', { why: err.message }));
+      this.when('');
+    }
+    return Boolean(this.sprites);
   }
 
   /**
@@ -56,9 +66,16 @@ class Page {
     Page.remember('theme', dark ? 'dark' : 'light');
   }
 
-  /** A line of trouble above the page. Empty clears it: nothing is wrong any more. */
+  /** A line of trouble over the page; a click puts it away. Empty clears it: nothing is wrong any more. */
   warn(words) {
     const box = document.getElementById('trouble');
+    box.textContent = words;
+    box.hidden = !words;
+  }
+
+  /** What the bar says of the hour of the snapshot. With none there it says nothing, and by no means that it is still being read. */
+  when(words) {
+    const box = document.getElementById('when');
     box.textContent = words;
     box.hidden = !words;
   }
@@ -80,30 +97,23 @@ class Page {
     }
   }
 
-  /** The snapshot's moment as the map's own bar says it: hours and minutes, UTC. */
+  /**
+   * A snapshot by its hour, UTC, and by its day, unless that is the day of the `other` one it is told beside: "20:03" alone
+   * would be taken for today's.
+   */
+  static moment(taken, other = '') {
+    const clock = taken.slice(11, 16);
+    if (taken.slice(0, 10) === other.slice(0, 10)) return clock;
+    const day = new Date(`${taken.slice(0, 10)}T12:00:00Z`).toLocaleDateString(tongue.code, { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+    return `${day}, ${clock}`;
+  }
+
+  static today() {
+    return new Date().toISOString();
+  }
+
+  /** The same in a line of words, with its day unless it is today's. */
   static clock(taken) {
-    return `${String(taken).slice(11, 16)} UTC`;
-  }
-
-  /** One line of a list: what it is, and what is known of it. */
-  static line(title, about) {
-    const line = document.createElement('div');
-    line.className = 'entry flat';
-    line.append(Page.span(title, 'name'), Page.span(about, 'work'));
-    return line;
-  }
-
-  static span(text, cls) {
-    const node = document.createElement('span');
-    node.className = cls;
-    node.textContent = text;
-    return node;
-  }
-
-  static words(text, cls) {
-    const node = document.createElement('p');
-    if (cls) node.className = cls;
-    node.textContent = text;
-    return node;
+    return `${Page.moment(taken, Page.today())} UTC`;
   }
 }

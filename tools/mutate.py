@@ -3,8 +3,9 @@ goes red is no watchman.
 
     python3 tools/mutate.py breakages.json
 
-The file is a list of breakages: [{"file": "lan_map/roads.py", "old": "...", "new": "...",
-"what": "..."}]. They are applied one at a time, the tests are run, and the file is put back.
+The file is a list of breakages: [{"file": "crates/rules/src/roads.rs", "old": "...", "new": "...",
+"what": "..."}]. They are applied one at a time, the tests are run — the Rust ones, then the
+binary is built with its test doubles and the HTTP tests go against it — and the file is put back.
 
 Bytecode is switched off on purpose: a replacement of equal length within the same second
 leaves the old .pyc, and then the tests check something other than what is on disk. We have
@@ -22,14 +23,28 @@ BASE = Path(__file__).resolve().parent.parent
 
 
 def run_tests() -> subprocess.CompletedProcess:
+    """Every test, the first red one ending the run: Rust's, then the HTTP tests on the binary."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    return subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-t", "."],
-                          capture_output=True, text=True, cwd=BASE, env=env)
+    for command in (["cargo", "test", "--workspace", "--quiet"],
+                    ["cargo", "build", "--quiet", "-p", "lan-map", "--features", "test-doubles"],
+                    [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-t", "."]):
+        done = subprocess.run(command, capture_output=True, text=True, cwd=BASE, env=env)
+        if done.returncode:
+            return done
+    return done
 
 
 def failures(done: subprocess.CompletedProcess) -> list:
-    return sorted({line.split("(")[0].removeprefix("FAIL: ").removeprefix("ERROR: ").strip()
-                   for line in done.stderr.splitlines() if line.startswith(("FAIL:", "ERROR:"))})
+    """The tests that went red: Python's FAIL and ERROR lines, cargo's failed tests, or a build
+    that did not compile."""
+    lines = (done.stdout + done.stderr).splitlines()
+    red = {line.split("(")[0].removeprefix("FAIL: ").removeprefix("ERROR: ").strip()
+           for line in lines if line.startswith(("FAIL:", "ERROR:"))}
+    red |= {line.removeprefix("test ").removesuffix(" ... FAILED").strip()
+            for line in lines if line.startswith("test ") and line.endswith("FAILED")}
+    if not red and any(line.startswith("error") for line in lines):
+        red.add("the code does not compile")
+    return sorted(red)
 
 
 def main(argv) -> int:

@@ -1,0 +1,42 @@
+# The checks of the map in GitLab CI: the list in the README, on every merge request and on main after a merge.
+# A merge request waits for this pipeline before it is merged.
+#
+# A branch with no merge request makes no pipeline: it would only repeat the run of its merge request.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+default:
+  # The group runner with the Docker executor.
+  tags: [docker]
+  # A new push to a merge request cancels the run that is still going.
+  interruptible: true
+  timeout: 30m
+
+variables:
+  CARGO_TERM_COLOR: never
+
+checks:
+  # The compiler of rust-toolchain.toml. Debian trixie's python3 runs the HTTP tests, and its node opens the pages for them: without
+  # node those tests are skipped, and the pipeline is green over pages nobody looked at.
+  image: rust:1.100.0-slim-trixie
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 nodejs git ca-certificates
+    # The image's toolchain has the compiler alone; these two are the checks below.
+    - rustup component add clippy rustfmt || RUSTUP_USE_CURL=1 rustup component add clippy rustfmt
+    # Root may write anywhere, so the checks run as a user, as they do on a workstation.
+    - useradd --create-home tester
+    - chown -R tester "$CI_PROJECT_DIR"
+    - python3 --version && node --version && cargo --version
+  script:
+    - runuser -u tester -- cargo fmt --check
+    - runuser -u tester -- cargo clippy --locked --workspace --all-targets -- -D warnings
+    - runuser -u tester -- cargo test --locked --workspace
+    - runuser -u tester -- python3 tools/check_rust_contract.py
+    # The HTTP tests start the binary built with its test doubles.
+    - runuser -u tester -- cargo build --locked -p lan-map --features test-doubles
+    - runuser -u tester -- python3 -m unittest discover -s tests -t .
+    # The release script's own tests: the home's deploy/ folder, which the public copy leaves out.
+    - runuser -u tester -- python3 -m unittest discover -s deploy/nas

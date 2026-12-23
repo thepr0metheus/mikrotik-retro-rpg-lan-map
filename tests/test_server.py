@@ -1,105 +1,16 @@
+"""The map's routes over HTTP, against the binary built from crates/ (tests/binary.py): every test starts its own."""
 import http.client
 import json
 import re
 import shutil
 import threading
-import time
 import unittest
-from unittest import mock
 from datetime import datetime, timedelta, timezone
-from ipaddress import ip_network
 from urllib.parse import quote
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from lan_map.access import Doorman
-from lan_map.api_spec import ApiSpec
-from lan_map.audience import Audience
-from lan_map.containers import Watcher
-from lan_map.refresh import Refresh
-from lan_map.server import MapApp, RequestHandler
-from lan_map.snapshot import Snapshot
-
-BASE = Path(__file__).resolve().parent.parent
-WEB, FIXTURE = BASE / "web", BASE / "fixtures" / "snapshot.json"
-HOME, GUEST, ROUTER_ADDRESS = "192.168.88.10", "192.168.40.7", "192.168.88.1"
-
-
-class Site:
-    """A live server on a random port: the test talks to it exactly as a browser would."""
-
-    def __init__(self, folder: Path, take=None, proxies=("127.0.0.0/8",), web=WEB, knocker=None):
-        doorman = Doorman(show=[ip_network("192.168.88.0/24"), ip_network("192.168.20.0/24")],
-                          move=[ip_network("192.168.88.0/24")], deny=[ip_network("192.168.88.1/32")],
-                          trusted_proxies=[ip_network(net) for net in proxies])
-        audience = Audience((ip_network("192.168.88.0/24"), ip_network("192.168.20.0/24")),
-                            Path(folder) / "settings.json")
-        doorman.show = audience.networks
-        self.app = MapApp(web, folder, doorman, take=take, audience=audience, knocker=knocker)
-        self.server = self.app.make_server("127.0.0.1", 0)
-        self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
-
-    def ask(self, method, path, body=None, who=HOME, origin="own"):
-        headers = {"X-Forwarded-For": who} if who else {}
-        raw = None
-        if body is not None:
-            raw = json.dumps(body)
-            headers["Content-Type"] = "application/json"
-            headers["Origin"] = f"http://127.0.0.1:{self.port}" if origin == "own" else "http://foreign.example"
-        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        try:
-            link.request(method, path, raw, headers)
-            answer = link.getresponse()
-            payload = answer.read().decode("utf-8")
-        finally:
-            link.close()
-        try:
-            return answer.status, json.loads(payload)
-        except json.JSONDecodeError:
-            return answer.status, payload
-
-
-class Watching:
-    """A pretend container watcher: it answers the map's note the way the real one does — takes
-    the note away first, then writes a snapshot taken after it."""
-
-    def __init__(self, data: Path):
-        self.data = data
-        self.rounds = 0
-        self.stopping = threading.Event()
-        threading.Thread(target=self.run, daemon=True).start()
-
-    def run(self):
-        note = self.data / Watcher.ASK
-        while not self.stopping.wait(0.02):
-            if note.exists():
-                note.unlink()
-                (self.data / "containers.json").write_text(json.dumps({
-                    "taken": datetime.now(timezone.utc).isoformat(timespec="seconds"), "every": 3600,
-                    "host": {"name": "NAS01"}, "apps": "", "folders": [], "containers": []}), encoding="utf-8")
-                self.rounds += 1
-
-    def stop(self):
-        self.stopping.set()
-
-
-class Deaf:
-    """A pretend knock: the test never enters the network, it says which doors count as open."""
-
-    def __init__(self, opened: dict):
-        self.opened = opened
-        self.asked: list = []
-
-    def open_doors(self, ip: str) -> dict:
-        self.asked.append(ip)
-        return {"ip": ip, "from": "192.168.20.10", "knocked": 1, "took": 0.0,
-                "open": [{"port": port, "name": name, "about": about}
-                         for port, (name, about) in sorted(self.opened.items())]}
+from .binary import FIXTURE, GUEST, HOME, ROUTER_ADDRESS, WEB, FakeRouter, RustSource, Site, Watching
 
 
 class ServerTest(unittest.TestCase):
@@ -109,6 +20,18 @@ class ServerTest(unittest.TestCase):
         self.site = Site(self.data)
         self.addCleanup(self.folder.cleanup)
         self.addCleanup(self.site.close)
+
+    def another_site(self, data: Path | None = None, **options) -> Site:
+        """One more map for this test, over `data` or a data folder of its own, closed with the test."""
+        site = Site(data, **options)
+        self.addCleanup(site.close)
+        return site
+
+    def router(self) -> FakeRouter:
+        """A router for this test, serving the fixture's tables, closed with it."""
+        router = FakeRouter()
+        self.addCleanup(router.close)
+        return router
 
     def with_snapshot(self):
         shutil.copy(FIXTURE, self.data / "snapshot.json")
@@ -130,9 +53,10 @@ class ServerTest(unittest.TestCase):
                        cache=[("rr2.sn-h5bupjvh.googlevideo.com", "213.157.200.141")])
         status, payload = self.site.ask("GET", "/api/houses")
         self.assertEqual(status, 200)
+        visitors = [{"ip": "192.168.88.2", "count": 1}]
         self.assertEqual(payload["known"],
-                         [{"who": "YouTube", "by": "name", "count": 1, "addresses": 1}])
-        self.assertEqual(payload["unknown"], [{"ip": "203.0.113.9", "count": 1}])
+                         [{"who": "YouTube", "by": "name", "count": 1, "addresses": 1, "visitors": visitors}])
+        self.assertEqual(payload["unknown"], [{"ip": "203.0.113.9", "count": 1, "visitors": visitors}])
 
     def test_without_a_snapshot_the_empty_lists_say_why(self):
         """Empty because nobody is out there, and empty because nothing was looked at, differ."""
@@ -154,7 +78,7 @@ class ServerTest(unittest.TestCase):
         """There is nothing on it to change, so nothing on it to keep from a looker."""
         self.with_walk("192.168.88.2", "203.0.113.9")
         status, payload = self.site.ask("GET", "/api/houses", who="192.168.20.10")
-        self.assertEqual((status, payload["unknown"]), (200, [{"ip": "203.0.113.9", "count": 1}]))
+        self.assertEqual((status, [one["ip"] for one in payload["unknown"]]), (200, ["203.0.113.9"]))
 
     def test_a_name_the_router_resolved_beats_a_guess_by_range(self):
         """That cache stands in a provider's own network, and it is still YouTube."""
@@ -236,7 +160,7 @@ class ServerTest(unittest.TestCase):
     # --- the NAS's own gate ----------------------------------------------------------------------
     def with_gate(self):
         """The watcher's reading of DSM, beside its containers: one name behind a profile."""
-        self.with_containers(datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        self.with_containers(self.site.clock.iso())
         written = json.loads((self.data / "containers.json").read_text(encoding="utf-8"))
         written["gate"] = {"missing": "", "firewall": {"missing": "", "on": False, "profile": "default", "rules": 0},
                            "doors": [{"name": "vault.lan.example", "ports": [443], "to": "http://127.0.0.1:18100",
@@ -244,11 +168,11 @@ class ServerTest(unittest.TestCase):
         (self.data / "containers.json").write_text(json.dumps(written), encoding="utf-8")
 
     def test_the_map_carries_dsms_gate_as_the_watcher_read_it_from_where_the_map_lives(self):
-        """Who DSM turns away is worked out in lan_map.gate and tested there; here, that the
+        """Who DSM turns away is worked out by the rules of the gate and tested there; here, that the
         reading and the map's own address reach the page."""
         self.with_snapshot()
         self.with_gate()
-        self.site.app.here = lambda: "192.168.20.10"
+        self.site.here = "192.168.20.10"
         gate = self.site.ask("GET", "/api/map")[1]["gate"]
         self.assertEqual((gate["missing"], gate["here"], [door["name"] for door in gate["doors"]], gate["wall"]),
                          ("", "192.168.20.10", ["vault.lan.example"], "DSM's firewall is off."))
@@ -273,10 +197,10 @@ class ServerTest(unittest.TestCase):
         tables.mkdir()
         (tables / "tcp").write_text("  sl  local_address rem_address   st\n"
                                     "   0: 0100007F:46E6 00000000:0000 0A 00000000:00000000\n", encoding="ascii")
-        self.site.app.proc_net = tables
-        free = self.site.ask("GET", "/api/containers")[1]["free_port"]
+        site = self.another_site(self.data, proc_net=tables)
+        free = site.ask("GET", "/api/containers")[1]["free_port"]
         self.assertEqual((free["port"], free["listening"]), (18160, True))
-        self.assertIn("Следующий свободный порт: 18160.", self.site.ask("GET", "/containers.md?lang=ru")[1])
+        self.assertIn("Следующий свободный порт: 18160.", site.ask("GET", "/containers.md?lang=ru")[1])
 
     # --- cards of characteristics -------------------------------------------------------------
     def test_every_device_is_listed_for_a_card_with_the_fields_a_card_holds(self):
@@ -284,11 +208,12 @@ class ServerTest(unittest.TestCase):
         status, answer = self.site.ask("GET", "/api/specs")
         self.assertEqual(status, 200)
         self.assertEqual(len(answer["devices"]), 48)
-        self.assertEqual([field["key"] for field in answer["fields"]][:3], ["model", "os", "os_version"])
+        self.assertEqual([field["key"] for field in answer["fields"]][:3], ["model", "board", "os"])
         self.assertEqual((answer["name_most"], answer["devices"][0]["specs"]), (48, None))
 
     def test_the_owner_writes_any_card_and_the_map_and_the_texts_tell_it(self):
         self.with_snapshot()
+        self.site.clock.now = datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc).timestamp()
         status, card = self.site.ask("PUT", "/api/specs", {"device": "02:00:00:00:00:46", "os": "Ubuntu",
                                                            "cores": 8, "threads": 16, "by": "owner"})
         self.assertEqual((status, card["specs"]), (200, {"os": "Ubuntu", "cores": 8, "threads": 16}))
@@ -296,13 +221,29 @@ class ServerTest(unittest.TestCase):
         listed = self.site.ask("GET", "/api/specs")[1]["devices"]
         self.assertEqual(listed[0]["device"], "02:00:00:00:00:46", "cards come first")
         device = next(one for one in self.site.ask("GET", "/api/map")[1]["devices"] if one["key"] == "02:00:00:00:00:46")
-        self.assertEqual(device["specs"][:3], ["System: Ubuntu", "Physical cores: 8", "Logical cores (threads): 16"])
+        self.assertEqual([(row["label"], row["value"], row["day"]) for row in device["specs"][:3]],
+                         [("System (OS)", "Ubuntu", "2026-11-03"), ("Physical cores", "8", "2026-11-03"),
+                          ("Logical cores (threads)", "16", "2026-11-03")])
         text = self.site.ask("GET", "/specs.md?lang=ru")[1]
         self.assertIn("## подпись-26 — 192.168.20.20", text)
-        self.assertIn("- Система: Ubuntu", text)
+        self.assertIn("- Система (ОС): Ubuntu (записано 2026-11-03 12:00 UTC, owner)", text)
         guide = self.site.ask("GET", "/llms.txt")[1]
         self.assertIn("(/specs.md)", guide)
         self.assertIn("(/api/specs)", guide)
+
+    def test_a_line_sent_again_is_dated_anew_and_the_rest_keep_their_dates(self):
+        """An agent that checked a line and found it right sends it again: the next reader sees
+        it was checked, and the lines nobody checked keep their old date."""
+        self.with_snapshot()
+        written = datetime(2026, 10, 10, 18, 0, tzinfo=timezone.utc)
+        self.site.clock.now = written.timestamp()
+        self.site.ask("PUT", "/api/specs", {"device": "02:00:00:00:00:46", "os": "Ubuntu", "cores": 8, "by": "owner"})
+        self.site.clock.now = (written + timedelta(days=24)).timestamp()
+        status, card = self.site.ask("PUT", "/api/specs", {"device": "02:00:00:00:00:46", "cores": 8, "by": "hermes"})
+        self.assertEqual(status, 200)
+        self.assertEqual(card["stamps"], {"os": {"updated": "2026-10-10T18:00:00+00:00", "by": "owner"},
+                                          "cores": {"updated": "2026-11-03T18:00:00+00:00", "by": "hermes"}})
+        self.assertEqual(card["dates"]["os"], {"day": "2026-10-10", "told": "2026-10-10 18:00 UTC, owner"})
 
     def test_the_owner_may_rename_a_device_from_its_card(self):
         self.with_snapshot()
@@ -355,7 +296,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.site.ask("GET", "/api/containers")[1]["missing"], "containers.none")
 
     def test_what_runs_is_told_in_the_language_asked_for(self):
-        self.with_containers(datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        self.with_containers(self.site.clock.iso())
         text = self.site.ask("GET", "/containers.md?lang=ru")[1]
         self.assertIn("# Что работает на NAS01", text)
         self.assertIn("| xwiki | /volume1/docker/xwiki | compose.yaml | контейнеров нет |", text)
@@ -373,15 +314,18 @@ class ServerTest(unittest.TestCase):
         """The stack of containers says counts, not the list; with no snapshot, that it has none."""
         self.with_snapshot()
         self.assertEqual(self.site.ask("GET", "/api/map")[1]["docker"]["missing"], "containers.none")
-        self.with_containers(datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        self.with_containers(self.site.clock.iso())
         docker = self.site.ask("GET", "/api/map")[1]["docker"]
         self.assertEqual((docker["host"], docker["running"], docker["idle"], docker["unhealthy"], docker["stale"]),
                          ("NAS01", 1, 1, 0, False))
 
     def test_a_map_that_cannot_tell_its_own_address_says_nothing_rather_than_guess(self):
+        """Its file says nothing here; and a map that finds its address by the real route, toward a router at an address
+        no route goes to, says nothing either."""
         self.with_snapshot()
         self.assertEqual(self.site.ask("GET", "/api/map")[1]["here"], "")
-        self.assertEqual(MapApp.address_toward("256.1.1.1"), "")
+        lost = self.another_site(self.data, route_toward="256.1.1.1")
+        self.assertEqual(lost.ask("GET", "/api/map")[1]["here"], "")
 
     def test_the_containers_obey_the_same_door_as_the_map(self):
         self.assertEqual(self.site.ask("GET", "/containers.md", who=GUEST)[0], 403)
@@ -409,12 +353,15 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(statuses, [200, 200])
 
     def test_the_packages_are_open_to_everyone_and_name_the_commit(self):
-        """A check of known vulnerabilities reads them, like /healthz, from anywhere at home."""
+        """A check of known vulnerabilities reads them, like /healthz, from anywhere at home. The map
+        is one binary: what it is made of is Rust and the crates compiled in."""
         status, listing = self.site.ask("GET", "/api/packages", who=GUEST)
         self.assertEqual(status, 200)
         self.assertEqual(set(listing), {"version", "runtime", "os", "packages"})
         self.assertEqual(listing["version"], self.site.ask("GET", "/healthz")[1]["version"])
-        self.assertEqual(listing["runtime"]["name"], "python")
+        self.assertEqual(listing["runtime"]["name"], "rust")
+        self.assertEqual({package["ecosystem"] for package in listing["packages"]}, {"crates.io"},
+                         "an empty root holds no system to list")
 
     def test_health_names_the_commit_and_a_working_copy_has_none(self):
         """git archive writes the commit into VERSION; the repository holds the placeholder."""
@@ -442,7 +389,7 @@ class ServerTest(unittest.TestCase):
     def test_every_route_the_map_answers_is_described_and_nothing_else(self):
         """The server's own table and the pages beside the scripts: not one more, not one fewer."""
         pages = {"/" if page.name == "index.html" else f"/{page.name}" for page in WEB.glob("*.html")}
-        table = {f"{method} {path}" for method, path in RequestHandler.ROUTES} | {f"GET {page}" for page in pages}
+        table = {f"{method} {path}" for method, path in RustSource().routes()} | {f"GET {page}" for page in pages}
         self.assertEqual({name for name, _ in self.operations()}, table)
 
     def test_every_route_says_what_it_does_and_what_it_answers(self):
@@ -453,10 +400,11 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(operation["security"], [])
 
     def test_every_question_a_route_reads_has_words(self):
+        not_described = RustSource().strings("server/src/api_spec.rs", "NOT_DESCRIBED")[0]
         for name, operation in self.operations():
             for question in operation.get("parameters", []):
                 with self.subTest(f"{name} ?{question['name']}"):
-                    self.assertNotEqual(question["description"], ApiSpec.NOT_DESCRIBED)
+                    self.assertNotEqual(question["description"], not_described)
 
     def test_the_description_is_read_off_the_code_of_each_route(self):
         """The map reads ?at= and ?lang=; a change takes a JSON body and is turned away when not JSON."""
@@ -475,7 +423,7 @@ class ServerTest(unittest.TestCase):
             built = Path(folder)
             shutil.copytree(WEB, built / "web")
             (built / "VERSION").write_text("abc1234\n", encoding="utf-8")
-            site = Site(self.data, web=built / "web")
+            site = Site(self.data, base=built)
             try:
                 self.assertEqual(site.ask("GET", "/healthz")[1]["version"], "abc1234")
                 self.assertEqual(site.ask("GET", "/openapi.json")[1]["info"]["version"], "abc1234")
@@ -515,42 +463,38 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.site.ask("GET", "/llms.txt", who=GUEST)[0], 403)
 
     def test_asking_for_a_snapshot_that_is_not_on_the_shelf_is_refused(self):
+        """Refused for that very reason: a 404 for no such page at all would pass for it."""
         self.with_snapshot()
-        status, _ = self.site.ask("GET", "/network.md?at=no-such.json")
+        status, payload = self.site.ask("GET", "/network.md?at=no-such.json")
         self.assertEqual(status, 404)
+        self.assertIn("no such snapshot", payload["error"])
 
     # --- a device's doors ------------------------------------------------------------------------
-    def test_the_scroll_gets_the_open_doors_of_a_known_device(self):
+    def test_the_details_get_the_open_doors_of_a_known_device(self):
         self.with_snapshot()
-        site = Site(self.data, knocker=Deaf({22: ("ssh", "door.22")}))
-        self.addCleanup(site.close)
-        status, payload = site.ask("POST", "/api/ports", {"ip": "192.168.88.2"})
+        self.site.doors = {22}
+        status, payload = self.site.ask("POST", "/api/ports", {"ip": "192.168.88.2"})
         self.assertEqual(status, 200)
         self.assertEqual(payload["open"], [{"port": 22, "name": "ssh", "about": "door.22"}])
         self.assertEqual(payload["ip"], "192.168.88.2")
+        self.assertEqual(self.site.knocked, ["192.168.88.2"])
 
     def test_the_map_refuses_to_knock_where_it_sees_nobody(self):
         """Otherwise the map would be a handy way to knock at another's door from its address."""
         self.with_snapshot()
-        site = Site(self.data, knocker=Deaf({}))
-        self.addCleanup(site.close)
-        status, payload = site.ask("POST", "/api/ports", {"ip": "192.168.88.251"})
+        status, payload = self.site.ask("POST", "/api/ports", {"ip": "192.168.88.251"})
         self.assertEqual(status, 404)
         self.assertIn("no such device", payload["error"])
-        self.assertEqual(site.app.knocker.asked, [], "no knocking was begun")
+        self.assertEqual(self.site.knocked, [], "no knocking was begun")
 
     def test_a_guest_may_look_but_not_knock(self):
         self.with_snapshot()
-        site = Site(self.data, knocker=Deaf({}))
-        self.addCleanup(site.close)
-        status, _ = site.ask("POST", "/api/ports", {"ip": "192.168.88.2"}, who=GUEST)
+        status, _ = self.site.ask("POST", "/api/ports", {"ip": "192.168.88.2"}, who=GUEST)
         self.assertEqual(status, 403)
 
     def test_a_knock_from_another_page_is_refused(self):
         self.with_snapshot()
-        site = Site(self.data, knocker=Deaf({}))
-        self.addCleanup(site.close)
-        status, _ = site.ask("POST", "/api/ports", {"ip": "192.168.88.2"}, origin="foreign")
+        status, _ = self.site.ask("POST", "/api/ports", {"ip": "192.168.88.2"}, origin="foreign")
         self.assertEqual(status, 403)
 
     # --- what is visible -------------------------------------------------------------------------
@@ -573,9 +517,9 @@ class ServerTest(unittest.TestCase):
         """Nothing on a schedule asks the router: past ten minutes the page asks itself."""
         self.with_snapshot()
         taken = datetime(2026, 9, 20, 5, 35, 49, tzinfo=timezone.utc)
-        self.site.app.clock = lambda: taken + timedelta(minutes=10)
+        self.site.clock.now = (taken + timedelta(minutes=10)).timestamp()
         self.assertFalse(self.site.ask("GET", "/api/map")[1]["refresh_on_open"])
-        self.site.app.clock = lambda: taken + timedelta(minutes=10, seconds=1)
+        self.site.clock.now = (taken + timedelta(minutes=10, seconds=1)).timestamp()
         self.assertTrue(self.site.ask("GET", "/api/map")[1]["refresh_on_open"])
 
     def test_a_guest_is_not_shown_the_map(self):
@@ -732,33 +676,34 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.site.ask("PUT", "/api/layout", {"places": {}, "field": ["много"]})[0], 400)
 
     def test_the_shelf_keeps_snapshots_and_the_map_can_look_back(self):
-        with TemporaryDirectory() as folder:
-            data = Path(folder)
-            site = Site(data, take=lambda: Snapshot.read(FIXTURE))
-            self.addCleanup(site.close)
-            self.watching(data)
-            site.ask("POST", "/api/refresh")
-            kept = site.ask("GET", "/api/history")[1]["kept"]
-            self.assertEqual(len(kept), 1)
-            self.assertIn("T", kept[0]["taken"])
-            status, payload = site.ask("GET", f"/api/map?at={quote(kept[0]['name'])}")
-            self.assertEqual((status, payload["taken"]), (200, kept[0]["taken"]))
-            site.app.clock = lambda: datetime(2030, 1, 1, tzinfo=timezone.utc)
-            self.assertFalse(site.ask("GET", f"/api/map?at={quote(kept[0]['name'])}")[1]["refresh_on_open"],
-                             "a look back is not the present: nothing to refresh")
+        site = self.another_site(router=self.router())
+        self.watching(site)
+        site.ask("POST", "/api/refresh")
+        kept = site.ask("GET", "/api/history")[1]["kept"]
+        self.assertEqual(len(kept), 1)
+        self.assertIn("T", kept[0]["taken"])
+        status, payload = site.ask("GET", f"/api/map?at={quote(kept[0]['name'])}")
+        self.assertEqual((status, payload["taken"]), (200, kept[0]["taken"]))
+        site.clock.now = datetime(2030, 1, 1, tzinfo=timezone.utc).timestamp()
+        self.assertFalse(site.ask("GET", f"/api/map?at={quote(kept[0]['name'])}")[1]["refresh_on_open"],
+                         "a look back is not the present: nothing to refresh")
 
     def test_a_snapshot_that_is_not_on_the_shelf_is_refused(self):
+        """Refused for that very reason: a 404 for no such page at all would pass for it."""
         self.with_snapshot()
-        self.assertEqual(self.site.ask("GET", "/api/map?at=../snapshot.json")[0], 404)
+        status, payload = self.site.ask("GET", "/api/map?at=../snapshot.json")
+        self.assertEqual(status, 404)
+        self.assertIn("no such snapshot", payload["error"])
 
     # --- a fresh snapshot ------------------------------------------------------------------------
-    def watching(self, data: Path) -> Watching:
-        watcher = Watching(data)
+    def watching(self, site: Site) -> Watching:
+        """A container watcher over the site's data folder, by the site's clock, for this test."""
+        watcher = Watching(site.data, site.clock)
         self.addCleanup(watcher.stop)
         return watcher
 
     def test_without_a_password_the_refresh_says_why(self):
-        self.watching(self.data)
+        self.watching(self.site)
         status, payload = self.site.ask("POST", "/api/refresh")
         self.assertEqual((status, payload["fresh"], payload["snapshot"]["fresh"]), (503, False, False))
         self.assertIn("password", payload["snapshot"]["why"])
@@ -767,122 +712,104 @@ class ServerTest(unittest.TestCase):
     def test_the_previous_snapshot_is_kept_and_compared(self):
         """The old snapshot is not thrown away: it is what "what changed" is answered from."""
         self.with_snapshot()
-        site = Site(self.data, take=lambda: Snapshot.read(FIXTURE))
-        self.addCleanup(site.close)
-        self.watching(self.data)
+        site = self.another_site(self.data, router=self.router())
+        self.watching(site)
         self.assertEqual(site.ask("POST", "/api/refresh")[0], 200)
-        self.assertTrue(Snapshot.before(self.data / "snapshot.json").is_file())
+        self.assertTrue((self.data / "before-snapshot.json").is_file())
         changes = site.ask("GET", "/api/map")[1]["changes"]
         self.assertTrue(changes["before"], "nothing to compare with, though there is a previous one")
 
     def test_a_refresh_answers_once_both_snapshots_are_written(self):
         """No polling and no guessing: when the answer comes, the router's snapshot and the
-        watcher's are both on disk, and the watcher's was taken after the call began."""
-        with TemporaryDirectory() as folder:
-            data = Path(folder)
-            site = Site(data, take=lambda: Snapshot.read(FIXTURE))
-            self.addCleanup(site.close)
-            watcher = self.watching(data)
-            began = datetime.now(timezone.utc).replace(microsecond=0)
-            status, payload = site.ask("POST", "/api/refresh")
-            self.assertEqual((status, payload["fresh"]), (200, True))
-            self.assertEqual((payload["snapshot"]["walked"], payload["snapshot"]["taken"]),
-                             (True, Snapshot.read(FIXTURE).taken))
-            self.assertTrue((data / "snapshot.json").is_file())
-            self.assertEqual((payload["containers"]["asked"], watcher.rounds), (True, 1))
-            self.assertGreaterEqual(datetime.fromisoformat(payload["containers"]["taken"]), began)
+        watcher's are both on disk, and the watcher's was taken after the call began. The router's
+        is stamped by the map's clock when it walks."""
+        site = self.another_site(router=self.router())
+        watcher = self.watching(site)
+        began = datetime.fromtimestamp(site.clock.now, timezone.utc).replace(microsecond=0)
+        status, payload = site.ask("POST", "/api/refresh")
+        self.assertEqual((status, payload["fresh"]), (200, True))
+        self.assertEqual((payload["snapshot"]["walked"], payload["snapshot"]["taken"]), (True, site.clock.iso()))
+        self.assertTrue((site.data / "snapshot.json").is_file())
+        self.assertEqual((payload["containers"]["asked"], watcher.rounds), (True, 1))
+        self.assertGreaterEqual(datetime.fromisoformat(payload["containers"]["taken"]), began)
 
     def test_a_snapshot_younger_than_half_a_minute_is_not_taken_again(self):
         """Many readers asking at once make one walk to the router, not one each."""
-        walks = []
-
-        def take():
-            walks.append(1)
-            fresh = Snapshot.read(FIXTURE)
-            return Snapshot(datetime.now(timezone.utc).isoformat(timespec="seconds"), fresh.tables, fresh.missing)
-
-        with TemporaryDirectory() as folder:
-            data = Path(folder)
-            site = Site(data, take=take)
-            self.addCleanup(site.close)
-            watcher = self.watching(data)
-            first = site.ask("POST", "/api/refresh")[1]
-            second = site.ask("POST", "/api/refresh")[1]
-            self.assertEqual((first["snapshot"]["walked"], second["snapshot"]["walked"]), (True, False))
-            self.assertEqual((second["containers"]["asked"], len(walks), watcher.rounds), (False, 1, 1))
+        router = self.router()
+        site = self.another_site(router=router)
+        watcher = self.watching(site)
+        first = site.ask("POST", "/api/refresh")[1]
+        second = site.ask("POST", "/api/refresh")[1]
+        self.assertEqual((first["snapshot"]["walked"], second["snapshot"]["walked"]), (True, False))
+        self.assertEqual((second["containers"]["asked"], router.walks, watcher.rounds), (False, 1, 1))
 
     def test_one_walk_at_a_time_whoever_asks_during_it_waits_for_it(self):
-        walks = []
-
-        def slow():
-            walks.append(1)
-            time.sleep(0.3)
-            fresh = Snapshot.read(FIXTURE)
-            return Snapshot(datetime.now(timezone.utc).isoformat(timespec="seconds"), fresh.tables, fresh.missing)
-
-        with TemporaryDirectory() as folder:
-            data = Path(folder)
-            site = Site(data, take=slow)
-            self.addCleanup(site.close)
-            self.watching(data)
-            answers = []
-            readers = [threading.Thread(target=lambda: answers.append(site.ask("POST", "/api/refresh")[0]))
-                       for _ in range(3)]
-            for reader in readers:
-                reader.start()
-            for reader in readers:
-                reader.join()
-            self.assertEqual((sorted(answers), len(walks)), ([200, 200, 200], 1))
+        router = self.router()
+        router.delay = 0.3 / len(router.PATHS)  # the walk takes 0.3 s in all, and the others ask during it
+        site = self.another_site(router=router)
+        self.watching(site)
+        answers = []
+        readers = [threading.Thread(target=lambda: answers.append(site.ask("POST", "/api/refresh")[0]))
+                   for _ in range(3)]
+        for reader in readers:
+            reader.start()
+        for reader in readers:
+            reader.join()
+        self.assertEqual((sorted(answers), router.walks), ([200, 200, 200], 1))
 
     def test_a_watcher_that_stays_silent_is_named_not_waited_for_forever(self):
-        with TemporaryDirectory() as folder:
-            data = Path(folder)
-            site = Site(data, take=lambda: Snapshot.read(FIXTURE))
-            self.addCleanup(site.close)
-            with mock.patch.object(Refresh, "WAIT", 0.3):
-                status, payload = site.ask("POST", "/api/refresh")
-            self.assertEqual((status, payload["snapshot"]["fresh"], payload["containers"]["fresh"]), (503, True, False))
-            self.assertIn("watcher", payload["containers"]["why"])
-            self.assertTrue((data / "snapshot.json").is_file(), "what could be taken anew still was")
+        site = self.another_site(router=self.router(), watcher_wait=0.3)
+        status, payload = site.ask("POST", "/api/refresh")
+        self.assertEqual((status, payload["snapshot"]["fresh"], payload["containers"]["fresh"]), (503, True, False))
+        self.assertIn("watcher", payload["containers"]["why"])
+        self.assertTrue((site.data / "snapshot.json").is_file(), "what could be taken anew still was")
 
     def test_a_script_may_refresh_without_the_pages_origin_and_a_guest_may_not(self):
         """curl -X POST is enough: it changes nothing but the snapshots' age. The door to the
         map itself still stands."""
-        self.watching(self.data)
         self.assertEqual(self.site.ask("POST", "/api/refresh", who=GUEST)[0], 403)
-        site = Site(self.data, take=lambda: Snapshot.read(FIXTURE))
-        self.addCleanup(site.close)
+        site = self.another_site(self.data, router=self.router())
+        self.watching(site)
         self.assertEqual(site.ask("POST", "/api/refresh")[0], 200)
 
     def test_a_router_that_refuses_is_quoted_not_hidden(self):
-        def angry():
-            raise RuntimeError("the router did not accept the password")
+        router = self.router()
+        router.refusing = True
+        site = self.another_site(router=router)
+        self.watching(site)
+        status, payload = site.ask("POST", "/api/refresh")
+        self.assertEqual(status, 503)
+        self.assertIn("did not accept the user's password (401)", payload["snapshot"]["why"])
 
-        with TemporaryDirectory() as folder:
-            site = Site(Path(folder), take=angry)
-            self.addCleanup(site.close)
-            self.watching(Path(folder))
-            status, payload = site.ask("POST", "/api/refresh")
-            self.assertEqual(status, 503)
-            self.assertIn("did not accept the password", payload["snapshot"]["why"])
+    def test_a_router_whose_answer_is_not_json_is_quoted_not_hidden(self):
+        """The walk ends on a table the map cannot read, and the reader is told which one."""
+        router = self.router()
+        router.tables = {**router.tables, "ip/address": b"<html>a login page</html>"}
+        site = self.another_site(router=router)
+        self.watching(site)
+        status, payload = site.ask("POST", "/api/refresh")
+        self.assertEqual(status, 503)
+        self.assertIn("the router's answer to ip/address is not JSON", payload["snapshot"]["why"])
+        self.assertFalse((site.data / "snapshot.json").exists(), "nothing half-read is written")
 
     # --- the page's files ------------------------------------------------------------------------
     def test_a_stranger_cannot_call_himself_home(self):
         """A proxy appends X-Forwarded-For. From anyone who is not a proxy it is just words."""
         self.with_snapshot()
-        site = Site(self.data, proxies=())
-        self.addCleanup(site.close)
+        site = self.another_site(self.data, proxies=())
         status, payload = site.ask("GET", "/api/map", who=HOME)
         self.assertEqual(status, 403)
         self.assertIn("127.0.0.1", payload["error"])
 
     def test_only_the_kinds_of_file_a_page_is_made_of(self):
+        """The picture book goes too: the map does not start without the one beside its pages."""
         with TemporaryDirectory() as folder:
-            web = Path(folder)
+            web = Path(folder) / "web"
+            web.mkdir()
             (web / "index.html").write_text("<p>карта</p>", encoding="utf-8")
             (web / "secrets.txt").write_text("секрет", encoding="utf-8")
-            site = Site(self.data, web=web)
-            self.addCleanup(site.close)
+            shutil.copy(WEB / "sprites.json", web / "sprites.json")
+            site = self.another_site(self.data, base=Path(folder))
             self.assertEqual(site.ask("GET", "/")[0], 200)
             self.assertEqual(site.ask("GET", "/secrets.txt")[0], 404)
 
@@ -897,13 +824,13 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(self.site.ask("GET", path)[0], 404)
 
     def test_the_map_links_only_to_what_the_server_serves(self):
-        """Every way in drawn on the map leads to a real page: the notice board, the signpost,
-        the stack of containers, and the book and the robot by the pier. The book's text is the
+        """Every way in drawn on the map leads to a real page: the stands of names, of hardware, of
+        services and of containers, and the book and the robot by the pier. The book's text is the
         snapshot told in words, so there has to be a snapshot to tell."""
         self.with_snapshot()
         code = (WEB / "map.js").read_text(encoding="utf-8")
         linked = set(re.findall(r"href: '(/[^'?#]*)'", code))
-        self.assertLessEqual({"/names.html", "/houses.html", "/containers.md", "/network.md", "/llms.txt"},
+        self.assertLessEqual({"/names.html", "/specs.html", "/houses.html", "/docker.html", "/network.md", "/llms.txt"},
                              linked)
         for path in linked:
             with self.subTest(path):
@@ -928,7 +855,7 @@ class ServerTest(unittest.TestCase):
                                     path.read_text(encoding="utf-8")))
         self.assertIn(("GET", "/api/names"), asked)
         self.assertIn(("GET", "/api/houses"), asked)
-        self.assertEqual(asked - set(RequestHandler.ROUTES), set())
+        self.assertEqual(asked - RustSource().routes(), set())
 
 
 if __name__ == "__main__":

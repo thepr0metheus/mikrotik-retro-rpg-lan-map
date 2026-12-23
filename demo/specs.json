@@ -1,0 +1,258 @@
+{
+ "devices": {
+  "02:00:00:00:01:09": {
+   "stamps": {
+    "model": {
+     "updated": "2026-10-01T09:57:01+00:00",
+     "by": "owner"
+    },
+    "os": {
+     "updated": "2026-10-01T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cpu": {
+     "updated": "2026-10-01T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cores": {
+     "updated": "2026-10-01T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_gb": {
+     "updated": "2026-10-01T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_type": {
+     "updated": "2026-10-01T09:57:01+00:00",
+     "by": "owner"
+    },
+    "disks": {
+     "updated": "2026-10-01T09:57:01+00:00",
+     "by": "owner"
+    },
+    "os_version": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    }
+   },
+   "model": "DS920+",
+   "os": "DSM",
+   "cpu": "Intel Celeron J4125",
+   "cores": 4,
+   "ram_gb": 8,
+   "ram_type": "DDR4",
+   "disks": [
+    {
+     "size_gb": 8000,
+     "type": "HDD"
+    },
+    {
+     "size_gb": 8000,
+     "type": "HDD"
+    },
+    {
+     "size_gb": 500,
+     "type": "SSD NVMe"
+    }
+   ],
+   "updated": "2026-10-08T09:57:01+00:00",
+   "by": "owner",
+   "os_version": "7.2"
+  },
+  "02:00:00:00:01:0B": {
+   "stamps": {
+    "model": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "os": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cpu": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cores": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_gb": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "disks": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    }
+   },
+   "model": "Home Assistant Green",
+   "os": "Home Assistant OS",
+   "cpu": "Rockchip RK3566",
+   "cores": 4,
+   "ram_gb": 4,
+   "disks": [
+    {
+     "size_gb": 32,
+     "type": "eMMC"
+    }
+   ],
+   "updated": "2026-10-08T09:57:01+00:00",
+   "by": "owner"
+  },
+  "02:00:00:00:01:00": {
+   "stamps": {
+    "model": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "os": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cpu": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cores": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_gb": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "disks": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    }
+   },
+   "model": "MacBook Air (M1, 2020)",
+   "os": "macOS",
+   "cpu": "Apple M1: 4 fast cores and 4 thrifty ones",
+   "cores": 8,
+   "ram_gb": 16,
+   "disks": [
+    {
+     "size_gb": 251,
+     "type": "SSD NVMe"
+    }
+   ],
+   "updated": "2026-10-08T09:57:01+00:00",
+   "by": "owner"
+  },
+  "02:00:00:00:01:01": {
+   "stamps": {
+    "os": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "os_version": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cpu": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cores": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "threads": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_gb": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_type": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "gpu": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "disks": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    }
+   },
+   "os": "Windows",
+   "os_version": "11",
+   "cpu": "AMD Ryzen 7 7700",
+   "cores": 8,
+   "threads": 16,
+   "ram_gb": 32,
+   "ram_type": "DDR5",
+   "gpu": "GeForce RTX 4070",
+   "disks": [
+    {
+     "size_gb": 2000,
+     "type": "SSD NVMe"
+    }
+   ],
+   "updated": "2026-10-08T09:57:01+00:00",
+   "by": "owner"
+  },
+  "02:00:00:00:01:02": {
+   "stamps": {
+    "model": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "os": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cores": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_gb": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    }
+   },
+   "model": "iPhone 15",
+   "os": "iOS",
+   "cores": 6,
+   "ram_gb": 6,
+   "updated": "2026-10-08T09:57:01+00:00",
+   "by": "owner"
+  },
+  "02:00:00:00:01:03": {
+   "stamps": {
+    "model": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "os": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cpu": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "cores": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    },
+    "ram_gb": {
+     "updated": "2026-10-08T09:57:01+00:00",
+     "by": "owner"
+    }
+   },
+   "model": "iPad Air",
+   "os": "iPadOS",
+   "cpu": "Apple M1",
+   "cores": 8,
+   "ram_gb": 8,
+   "updated": "2026-10-08T09:57:01+00:00",
+   "by": "owner"
+  }
+ }
+}

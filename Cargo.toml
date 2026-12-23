@@ -1,0 +1,48 @@
+# The map's server in Rust: the plan and its reasons are docs/rust-rewrite.md.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+# Every third-party package has its reason in tools/check_rust_contract.py: a new one fails the guard until it does.
+[workspace.dependencies]
+base64 = "0.23"
+httparse = "1"
+regex = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Not below 1.0.157: a crafted value could pass the limit of nesting and overflow the stack (RUSTSEC-2026-0650).
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
+wire = { path = "crates/wire" }
+rules = { path = "crates/rules" }
+files = { path = "crates/files" }
+outside = { path = "crates/outside" }
+
+[workspace.lints.rust]
+missing_docs = "deny"
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+let_underscore_must_use = "deny"
+panic = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+
+[profile.release]
+codegen-units = 4
+lto = "thin"
+opt-level = 3
+# One request's bug ends that request's thread, not every client's answer: not "abort".
+panic = "unwind"
+strip = "symbols"

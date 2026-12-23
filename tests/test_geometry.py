@@ -13,8 +13,8 @@ FOUR = [{"key": "home", "x": 1080, "y": 450, "houses": 25}, {"key": "lab", "x": 
 #: Castles dragged apart by a mouse so that the roads are bound to cross.
 MOVED = [{"key": "home", "x": 1100, "y": 200, "houses": 25}, {"key": "lab", "x": 900, "y": 100, "houses": 12},
          {"key": "iot", "x": 640, "y": 750, "houses": 2}, {"key": "guests", "x": 200, "y": 450, "houses": 9}]
-#: Four castles along one wall: a crowded junction.
-CROWD = [{"key": f"дом{number}", "x": 1080, "y": 200 + number * 120, "houses": 4} for number in range(4)]
+#: Six castles along one wall: a crowded junction.
+CROWD = [{"key": f"дом{number}", "x": 1080, "y": 200 + number * 120, "houses": 4} for number in range(6)]
 CROWD.append({"key": "lab", "x": 200, "y": 450, "houses": 4})
 
 
@@ -53,6 +53,18 @@ def crossing(first, second):
     return {"x": x, "y": y}
 
 
+def side_by_side(first, second) -> bool:
+    """Two segments of one direction, closer than a road is wide, that share a stretch of their way."""
+    flat = [one["y"] == two["y"] for one, two in (first, second)]
+    if flat[0] != flat[1]:
+        return False
+    across, along = ("y", "x") if flat[0] else ("x", "y")
+    if abs(first[0][across] - second[0][across]) >= 24:
+        return False
+    ends = [sorted((one[along], two[along])) for one, two in (first, second)]
+    return max(ends[0][0], ends[1][0]) < min(ends[0][1], ends[1][1])
+
+
 def under_a_bridge(at, bridges) -> bool:
     return any(deck["x"] <= at["x"] <= deck["x"] + deck["width"]
                and deck["y"] <= at["y"] <= deck["y"] + deck["height"]
@@ -81,7 +93,7 @@ class RoadsTest(unittest.TestCase):
                                         f"roads cross with no bridge at {at}")
 
     def test_a_castle_has_one_road_and_no_more(self):
-        """Castles talk through the customs house, so a castle has one road: signs show the rest."""
+        """Castles talk through the router's square, so a castle has one road: signs show the rest."""
         laid = lay()
         self.assertEqual(len(laid["lanes"]), len(FOUR))
         self.assertEqual(sorted(lane["corridor"] for lane in laid["lanes"]), list(range(len(FOUR))))
@@ -93,13 +105,23 @@ class RoadsTest(unittest.TestCase):
                 self.assertEqual(len(lane["road"].split(",")), (len(FOUR) - 1) * 2)
 
     def test_two_corridors_never_enter_the_town_by_one_gate(self):
-        """Four castles on one side: each has its own gate, or the roads would merge at the wall."""
+        """Six castles on one side: each has its own gate, or the roads would merge at the wall."""
         for one, other in combinations(lay(CROWD, ways(CROWD))["corridors"], 2):
             if (one["flat"], one["side"]) != (other["flat"], other["side"]):
                 continue
             apart = abs(one["along"] - other["along"])
             self.assertGreaterEqual(apart, (one["width"] + other["width"]) / 2,
                                     "one corridor's gate overlaps another's")
+
+    def test_two_roads_never_run_along_one_line(self):
+        """Castles one under another turn their roads at the same place: drawn there, two roads would read as one."""
+        for name, places in (("four", FOUR), ("crowd", CROWD)):
+            laid = lay(places, ways(places))
+            for first, second in combinations(laid["lanes"], 2):
+                for one in segments(first["points"]):
+                    for two in segments(second["points"]):
+                        with self.subTest(name, one=one, two=two):
+                            self.assertFalse(side_by_side(one, two), "two roads run along one line")
 
     def test_castles_dragged_together_get_their_bridge(self):
         """A human moves castles as they please. A crossing is inevitable, so a bridge is needed."""

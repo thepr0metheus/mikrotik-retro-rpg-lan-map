@@ -19,6 +19,11 @@
  */
 
 class Sight {
+  /** A range of ports this short is told door by door; a longer one stays a range. */
+  static SPLIT = 8;
+  /** How much of a note a board's line has room for, in letters. */
+  static GIST = 44;
+
   constructor(world, words) {
     this.world = world;
     this.anyPort = words.anyPort;
@@ -68,6 +73,38 @@ class Sight {
     };
     return labels.map(key).sort((one, other) => one.protocol.localeCompare(other.protocol) || one.first - other.first)
       .map((one) => one.label);
+  }
+
+  /**
+   * Port labels one door to a line: "tcp 5223, 5443" is tcp 5223 and tcp 5443, and "tcp 25565-25567" three
+   * doors, each written out. Each door keeps the label it came in, `group`: a note written for the whole of it
+   * still says what each of its doors is. A range longer than SPLIT stays a range — no board lists 65,000 doors —
+   * and a label with no ports, icmp or a protocol on any port, is one line as it is.
+   */
+  static doors(labels) {
+    return labels.flatMap((label) => {
+      const [, protocol, ports] = String(label).match(/^(.*?)\s*(\d[\d,\s-]*)?$/);
+      if (!ports) return [{ label, group: label }];
+      return ports.split(',').map((part) => part.trim()).filter(Boolean).flatMap((part) => {
+        const [low, high = low] = part.split('-').map((end) => parseInt(end, 10));
+        const many = high - low + 1;
+        if (!(many >= 1 && many <= Sight.SPLIT)) return [{ label: `${protocol} ${part}`, group: label }];
+        return Array.from({ length: many }, (_, at) => ({ label: `${protocol} ${low + at}`, group: label }));
+      });
+    });
+  }
+
+  /**
+   * What a note says of its door in the room a board's line has: the note itself when it fits; else what it
+   * names before its first colon — the owner writes them "what: why", "Minecraft Java: …"; else its start and an
+   * ellipsis. The whole note stays in the details. No note is no gist: the door is said bare, never guessed at.
+   */
+  static gist(note) {
+    const text = String(note || '').trim();
+    if (text.length <= Sight.GIST) return text;
+    const head = text.split(':')[0].trim();
+    if (head && head.length < text.length && head.length <= Sight.GIST) return head;
+    return `${text.slice(0, Sight.GIST - 1).trimEnd()}…`;
   }
 
   /** The openings a device's own address passes, road by road: one place says which apply. */

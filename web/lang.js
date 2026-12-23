@@ -29,6 +29,11 @@ class Tongue {
       parts && parts[name] !== undefined && parts[name] !== null ? String(parts[name]) : hole));
   }
 
+  /** Whether there is a phrase behind a key, in this language or in English. */
+  has(key) {
+    return this.words[key] !== undefined || this.plain[key] !== undefined;
+  }
+
   /**
    * A text the page links to, in the page's language: /llms.txt?lang=ru. English is what a
    * text says without being asked, so it needs no ?lang= at all.
@@ -123,4 +128,19 @@ function say(key, parts) {
   return tongue.say(key, parts);
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { Tongue };
+/** A number with its word, in the form the number asks for: "1 road", "9 roads". */
+class Count {
+  //: The forms a language may have, in the order its dictionary writes them: `one|other` in English, `one|few|many` in
+  //: Russian. How many of them there are is the language's own business, and the browser knows it.
+  static FORMS = ['zero', 'one', 'two', 'few', 'many', 'other'];
+
+  static of(many, thing) {
+    const rules = new Intl.PluralRules(tongue.code);
+    const has = Count.FORMS.filter((form) => rules.resolvedOptions().pluralCategories.includes(form));
+    const written = say(`count.${thing}`).split('|');
+    // A number never parts from what it counts at the end of a line.
+    return `${many.toLocaleString(tongue.code)}\u00a0${written[Math.min(has.indexOf(rules.select(many)), written.length - 1)]}`;
+  }
+}
+
+if (typeof module === 'object' && module.exports) module.exports = { Tongue, Count };

@@ -1,9 +1,9 @@
 """A made-up home network for the README's pictures and for trying the map without a router:
 python3 tools/make_demo.py
 
-Writes demo/snapshot.json, demo/atlas.json, demo/names.json and demo/containers.json — what
-the container watcher would have seen on the NAS, DSM's reverse proxy included. Nothing in them
-is anybody's:
+Writes demo/snapshot.json, demo/atlas.json, demo/names.json, demo/containers.json — what the
+container watcher would have seen on the NAS, DSM's reverse proxy included — and demo/specs.json,
+the cards of a few machines. Nothing in them is anybody's:
 the networks are the usual 192.168.x ones, the MAC addresses are locally administered
 (02:00:00:…), the names are made up, and the outside services are public ones.
 
@@ -15,15 +15,19 @@ devices; everything else between the networks is shut.
 To look at it, copy the folder first — the map writes into its data folder as it runs:
 
     cp -r demo /tmp/lan-map-demo
-    LAN_MAP_DATA_DIR=/tmp/lan-map-demo LAN_MAP_SHOW_NETWORKS=127.0.0.0/8 LAN_MAP_ROUTER_HOST=127.0.0.1 python3 -m lan_map
+    cargo build --release -p lan-map
+    LAN_MAP_DATA_DIR=/tmp/lan-map-demo LAN_MAP_SHOW_NETWORKS=127.0.0.0/8 LAN_MAP_ROUTER_HOST=127.0.0.1 target/release/lan-map
 """
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 DEMO = Path(__file__).resolve().parent.parent / "demo"
+
+#: When the made-up snapshot was taken. It stays when the demo is written anew: the tests tell the hours by it.
+TAKEN = "2026-10-11T09:57:01+00:00"
 
 #: (network key, title, router address, VLAN or None)
 NETWORKS = [
@@ -57,6 +61,22 @@ DEVICES = [
     ("192.168.30.26", "Speaker", "speaker", True),
 ]
 TRAVEL_PHONE = ("192.168.216.2", "Travel phone")
+
+#: (address, how many days before the snapshot it was written, lines) — what the owner would have written down of some machines, the
+#: lines by their keys in crates/rules/src/specs.rs. One line of the NAS was written again later, on a day of its own.
+CARDS = [
+    ("192.168.20.10", 10, {"model": "DS920+", "os": "DSM", "cpu": "Intel Celeron J4125", "cores": 4, "ram_gb": 8, "ram_type": "DDR4",
+                           "disks": [{"size_gb": 8000, "type": "HDD"}, {"size_gb": 8000, "type": "HDD"}, {"size_gb": 500, "type": "SSD NVMe"}]}),
+    ("192.168.20.10", 3, {"os_version": "7.2"}),
+    ("192.168.20.40", 3, {"model": "Home Assistant Green", "os": "Home Assistant OS", "cpu": "Rockchip RK3566", "cores": 4, "ram_gb": 4,
+                          "disks": [{"size_gb": 32, "type": "eMMC"}]}),
+    ("192.168.88.10", 3, {"model": "MacBook Air (M1, 2020)", "os": "macOS", "cpu": "Apple M1: 4 fast cores and 4 thrifty ones", "cores": 8,
+                          "ram_gb": 16, "disks": [{"size_gb": 251, "type": "SSD NVMe"}]}),
+    ("192.168.88.11", 3, {"os": "Windows", "os_version": "11", "cpu": "AMD Ryzen 7 7700", "cores": 8, "threads": 16, "ram_gb": 32,
+                          "ram_type": "DDR5", "gpu": "GeForce RTX 4070", "disks": [{"size_gb": 2000, "type": "SSD NVMe"}]}),
+    ("192.168.88.12", 3, {"model": "iPhone 15", "os": "iOS", "cores": 6, "ram_gb": 6}),
+    ("192.168.88.13", 3, {"model": "iPad Air", "os": "iPadOS", "cpu": "Apple M1", "cores": 8, "ram_gb": 8}),
+]
 ISP_ROUTER = ("192.168.1.1", "Provider's router")
 
 #: (comment, packets, fields): the firewall in the router's own order. A rule with no packets
@@ -256,11 +276,22 @@ def containers(taken: str) -> dict:
                      "firewall": {"missing": "", "on": False, "profile": "default", "rules": 0}}}
 
 
+def specs(taken: str) -> dict:
+    """The cards as the map keeps them: each with the day it was last written and by whom, and so each of its lines."""
+    keys = {address: mac(256 + order) for order, (address, *_) in enumerate(DEVICES)}
+    devices: dict = {}
+    for address, days, lines in CARDS:
+        stamp = {"updated": (datetime.fromisoformat(taken) - timedelta(days=days)).isoformat(), "by": "owner"}
+        card = devices.setdefault(keys[address], {"stamps": {}})
+        card.update({**lines, **stamp})
+        card["stamps"].update({line: stamp for line in lines})
+    return {"devices": devices}
+
+
 def main() -> int:
     DEMO.mkdir(exist_ok=True)
-    taken = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    for name, payload in (("snapshot.json", snapshot(taken)), ("atlas.json", atlas()),
-                          ("names.json", {"names": {}}), ("containers.json", containers(taken))):
+    for name, payload in (("snapshot.json", snapshot(TAKEN)), ("atlas.json", atlas()), ("names.json", {"names": {}}),
+                          ("containers.json", containers(TAKEN)), ("specs.json", specs(TAKEN))):
         (DEMO / name).write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"the demo network is in {DEMO}")
     return 0

@@ -4,3 +4,5 @@ data
 tests
 fixtures
 .claude
+# The build of the Rust workspace: the image builds its own.
+target
