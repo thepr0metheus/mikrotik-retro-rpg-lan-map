@@ -318,7 +318,6 @@ details.opens > .bare + .inside { padding-left: 8px; }
 .castle .held { cursor: grab; }
 .way-in:hover { filter: brightness(1.15); }
 .grip { cursor: nwse-resize; }
-.gone { display: none; }
 /* One device stands in every subnet it lives in. Point at it in one yard and it lights up in all of them: without that, two
    identical houses read as two devices. */
 .house.lit { filter: drop-shadow(0 0 3px #ffd34d) drop-shadow(0 0 6px #ffd34d); }

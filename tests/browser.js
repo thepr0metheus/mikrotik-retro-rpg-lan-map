@@ -307,7 +307,7 @@ class Element {
     return { baseVal: { x, y, width, height } };
   }
 
-  getContext() { return { putImageData() {} }; }
+  getContext() { return { putImageData() {}, drawImage() {} }; }
 
   /** A painted picture has no pixels here, only the fact that it was asked for. */
   toDataURL() { return 'data:,painted'; }

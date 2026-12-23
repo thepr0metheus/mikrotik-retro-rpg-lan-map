@@ -6,6 +6,8 @@ from tests.pages import NAS, NODE, answers, check
 
 #: Where the pages ask for the map.
 MAP = "GET /api/map?lang=en"
+#: Doors as a board lists them. The second line is the longest a board may have: 60 letters.
+DOORS = "tcp 443\nudp 19134 — a game server of the children, the third of them"
 
 
 def apart(one: dict, other: dict) -> bool:
@@ -71,7 +73,7 @@ class DrawnMapTest(unittest.TestCase):
     def setUpClass(cls):
         cls.worlds = {"plain": answers(), "home": answers(NAS), "roomy": roomy(), "crowded": crowded(), "moved": moved(),
                       "wordy": wordy(), "unread": unread(), "silent": silent()}
-        cls.found = check("map_check.js", {"worlds": cls.worlds, "asks": ["plain"]})
+        cls.found = check("map_check.js", {"worlds": cls.worlds, "asks": ["plain"], "doors": DOORS})
 
     def painted(self, world: str, kind: str) -> list:
         return [one["given"] for one in self.found[world]["painted"] if one["kind"] == kind]
@@ -185,6 +187,30 @@ class DrawnMapTest(unittest.TestCase):
         self.assertTrue(carts)
         self.assertTrue(all(load and load["rows"] for _, load in carts))
         self.assertEqual(self.found["silent"]["carts"], [])
+
+    def test_no_line_of_a_board_sticks_out_over_its_edge(self):
+        """Fonts differ in how wide their letters are, so each line is told what place to take: that of its letters, as the board counts them."""
+        boards = self.found["plain"]["boards"]
+        self.assertGreater(len(boards), 10)
+        self.assertEqual(max(line["letters"] for line in boards[-1]["lines"]), 60)
+        for board in boards:
+            with self.subTest(board["words"]):
+                self.assertTrue(board["lines"])
+                for line in board["lines"]:
+                    self.assertGreaterEqual(line["from"] - board["from"], 10.9)
+                    self.assertGreaterEqual(board["to"] - line["to"], 10.9)
+                    self.assertAlmostEqual((line["to"] - line["from"]) / line["letters"], 8.6)
+                    self.assertEqual(line["how"], "spacingAndGlyphs", "letters moved together and not narrowed would lie on one another")
+
+    def test_a_saved_picture_shows_no_layer_that_is_switched_off(self):
+        """Whoever hides the houses to show the picture to somebody would send all their names with it."""
+        pictures = self.found["plain"]["pictures"]
+        whole = pictures["whole"]
+        self.assertEqual(set(whole), {"roads", "devices", "notes", "carts"})
+        self.assertTrue(all(whole.values()), whole)
+        for layer in whole:
+            with self.subTest(layer):
+                self.assertEqual(pictures[layer], {**whole, layer: 0})
 
     def test_the_nearer_cart_is_drawn_over_the_farther_and_the_held_one_never_leaves(self):
         queue = self.found["plain"]["queue"]

@@ -59,14 +59,59 @@ function rolled() {
   return { seen: [...seen], eye: pupil.getAttribute('transform'), gaze: Guardian.GAZE };
 }
 
+/**
+ * Runs in the page: every board that stands on the map while somebody looks through the guests' eyes, and one more with a list
+ * of doors as long as a home may have. Where each begins and ends, and where each of its lines does, by what the drawing says.
+ */
+function boards(doors) {
+  const number = (node, name) => Number(node.getAttribute(name));
+  const line = (words) => {
+    const [x, long] = [number(words, 'x'), number(words, 'textLength')];
+    const from = words.getAttribute('text-anchor') === 'start' ? x : x - long / 2;
+    return { from, to: from + long, letters: words.textContent.length, how: words.getAttribute('lengthAdjust') };
+  };
+  page.watching = page.world.segments.find((one) => one.title === 'Guests').key;
+  page.draw();
+  const signs = [...page.map.querySelectorAll('.sign'), page.board(600, 300, doors, Look.ROAD_EDGE, true)];
+  return signs.map((sign) => {
+    const x = number(sign, 'data-x');
+    return { words: sign.textContent, from: x, to: x + number(sign, 'data-width'), lines: sign.querySelectorAll('text').map(line) };
+  });
+}
+
+/**
+ * Runs in the page: the map saved as a picture, with all its layers or with one switched off by its button in the menu. How many
+ * things of each layer the picture shows. It is made of the drawing alone, so a thing is hidden there only if the drawing says so.
+ */
+async function saved(off = '') {
+  let drawing = null;
+  globalThis.XMLSerializer = class { serializeToString(node) { drawing = node; return ''; } };
+  globalThis.Image = class { decode() { return Promise.resolve(); } };
+  const press = () => page.layerList().querySelectorAll('button').find((button) => button.textContent === say(`layer.${off}`)).click();
+  if (off) press();
+  await page.snapshotPng();
+  const shown = Object.keys(page.layers).map((layer) => {
+    // The picture is made of a copy of the map: the copy's parts stand in the order of the map's own.
+    const part = drawing.children[page.map.children.indexOf(page.groups[layer])];
+    return [layer, part.getAttribute('display') === 'none' ? 0 : part.childElementCount];
+  });
+  if (off) press();
+  return Object.fromEntries(shown);
+}
+
 async function main() {
-  const { worlds, asks } = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const { worlds, asks, doors } = JSON.parse(fs.readFileSync(0, 'utf8'));
   const found = {};
   for (const [name, answers] of Object.entries(worlds)) {
     const opened = await open('index.html', answers);
     found[name] = { ...opened.run(facts), unsaid: opened.unsaid };
-    if (asks.includes(name)) Object.assign(found[name], { queue: opened.run(queued) });
-    if (asks.includes(name)) Object.assign(found[name], { roll: (await open('index.html', answers)).run(rolled) });
+    if (!asks.includes(name)) continue;
+    // Somebody looks through the guests' eyes from here on, so there is a note on the map too: a sign by their road.
+    found[name].boards = opened.run(boards, doors);
+    const whole = await opened.run(saved);
+    found[name].pictures = { whole };
+    for (const layer of Object.keys(whole)) found[name].pictures[layer] = await opened.run(saved, layer);
+    Object.assign(found[name], { queue: opened.run(queued), roll: (await open('index.html', answers)).run(rolled) });
   }
   process.stdout.write(JSON.stringify(found));
 }

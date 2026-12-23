@@ -108,7 +108,8 @@ The interface around the map:
   unticked — nobody would be left to tick it back.
 - **Layers** (rules, devices, findings, carts) and **how access is shown** (the width of the
   road, a barrier at the gate, or a flag) are switched in the right-click menu on the grass:
-  the bar is no place for them, and they are on by default anyway.
+  the bar is no place for them, and they are on by default anyway. A layer that is switched off
+  is not on a saved picture either.
 - **A house:** a click tells all the map knows of a device. Its addresses, each with a lamp that
   is green while it is online, and under it when it was last seen there and how the router knows
   it — a lease, ARP, a VPN peer, its own netmap; where it may go; where it goes right now; the

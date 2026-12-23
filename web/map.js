@@ -824,9 +824,8 @@ class MapPage extends Page {
                           this.gatehouse(this.places.of('gate')));
     if (this.layers.carts) groups.carts.append(...this.harness(corridors));
     if (this.eyes || this.watching) groups.boards.append(...this.overcast());
-    if (!this.layers.roads) groups.roads.classList.add('gone');
-    if (!this.layers.devices) groups.devices.classList.add('gone');
-    if (!this.layers.notes) groups.notes.classList.add('gone');
+    // The drawing itself says what is switched off, not the style sheet: a saved picture is the drawing alone.
+    for (const [layer, on] of Object.entries(this.layers)) if (!on) groups[layer].setAttribute('display', 'none');
     // Findings above the castles: a flag and a sign must be seen, not hide behind a wall.
     // The clouds lie in the castles, so the carts that ride out of these stay in sight.
     this.map.replaceChildren(groups.island, groups.roads, groups.castles, groups.devices,
@@ -1970,7 +1969,9 @@ class MapPage extends Page {
     for (const { segment: { key } } of this.castles) if (this.livesIn(device, key)) this.clouds.part(key, lit);
   }
 
+  //: How tall a line of a board is, and how wide a letter in it. The reader's own font may have wider ones: see board().
   static LINE = 19;
+  static LETTER = 8.6;
   static MOST = 34;
   /** The longest line of a board that lists, a door and what it is: "udp 19134 — " and a note's gist. */
   static LIST = 60;
@@ -1997,7 +1998,7 @@ class MapPage extends Page {
   /** Where a board with these words stands: the board and whatever must cover it measure alike. */
   static boardBox(x, y, words, most = MapPage.MOST) {
     const lines = MapPage.wrap(words, most);
-    const width = Math.max(...lines.map((line) => line.length)) * 8.6 + 22;
+    const width = Math.max(...lines.map((line) => line.length)) * MapPage.LETTER + 22;
     const height = lines.length * MapPage.LINE + 8;
     // A sign does not drift off the island's edge: it still has to be read.
     const middle = Math.max(width / 2 + 10, Math.min(Look.FIELD.width - width / 2 - 10, x));
@@ -2010,16 +2011,18 @@ class MapPage extends Page {
    */
   board(x, y, words, colour, list = false) {
     const box = MapPage.boardBox(x, y, words, list ? MapPage.LIST : MapPage.MOST);
-    const start = (order) => (list
-      ? Svg.words(box.x + 11, y + 13 + order * MapPage.LINE, box.lines[order], { fill: Look.INK, 'font-size': 15, 'text-anchor': 'start' })
-      : Svg.words(box.middle, y + 13 + order * MapPage.LINE, box.lines[order], { fill: Look.INK, 'font-size': 15 }));
+    // A line takes the place the board has kept for it, whatever the font: a long one would stick out over the edge.
+    const written = (line, order) => Svg.words(list ? box.x + 11 : box.middle, y + 13 + order * MapPage.LINE, line, {
+      fill: Look.INK, 'font-size': 15, 'text-anchor': list ? 'start' : 'middle',
+      textLength: line.length * MapPage.LETTER, lengthAdjust: 'spacingAndGlyphs',
+    });
     // The board remembers its own box. A sign by a road hides when the pointer comes over it,
     // and that is worked out from these numbers rather than from getBBox on every mouse move.
     return Svg.el('g', { class: 'sign', 'data-x': box.x, 'data-y': y,
                          'data-width': box.width, 'data-height': box.height },
       Svg.el('rect', { x: box.x, y, width: box.width, height: box.height, fill: Look.BOARD,
                        stroke: colour, 'stroke-width': 3, rx: 3 }),
-      ...box.lines.map((_, order) => start(order)));
+      ...box.lines.map(written));
   }
 
   // --- what the map says -------------------------------------------------------------------------
